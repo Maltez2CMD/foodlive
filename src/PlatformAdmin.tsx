@@ -11,7 +11,7 @@ type PageProps={db:SupabaseClient;restaurants:Restaurant[];reload:()=>Promise<vo
 export function PlatformPage({page,db,restaurants,reload}:PageProps&{page:string}){
   if(page==='restaurants')return <Platform db={db} restaurants={restaurants} reload={reload}/>;
   if(page==='platform-overview')return <PlatformOverview db={db}/>;
-  if(page==='users')return <PlatformUsers db={db}/>;
+  if(page==='users')return <PlatformUsers db={db} restaurants={restaurants}/>;
   if(['monthly','receipts','dues','financial-reports'].includes(page))return <PlatformFinance db={db} initial={page}/>;
   if(page==='support')return <PlatformSupport db={db} restaurants={restaurants}/>;
   if(page==='audit')return <PlatformAudit db={db} restaurants={restaurants}/>;

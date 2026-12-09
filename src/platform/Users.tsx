@@ -1,21 +1,155 @@
-import {useEffect,useState,useRef} from 'react';
-import type {FormEvent,ReactNode} from 'react';
-import type {SupabaseClient} from '@supabase/supabase-js';
-import type {Restaurant} from '../Management';
-import {Skeleton} from '../Design';
-import {money,date,dt,msg,Notice,Metrics,useRpc} from './shared';
-import {FunctionsHttpError} from '@supabase/supabase-js';
-type GlobalUser={id:string;nome:string;login:string;perfil:string;ativo:boolean;restaurante_id:string|null;restaurante:string|null;email:string|null;criado_em:string|null;pode_gerenciar_equipe:boolean};
-export function PlatformUsers({db}:{db:SupabaseClient}){
-  const [search,setSearch]=useState('');const [role,setRole]=useState('');const [active,setActive]=useState('');const [offset,setOffset]=useState(0);const [version,setVersion]=useState(0);const [rows,setRows]=useState<GlobalUser[]>([]);const [error,setError]=useState('');const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [reset,setReset]=useState<GlobalUser|null>(null);
-  useEffect(()=>{let ok=true;setLoading(true);void Promise.resolve(db.rpc('plataforma_usuarios',{p_busca:search,p_perfil:role,p_ativo:active===''?null:active==='true',p_limite:50,p_deslocamento:offset})).then(({data,error})=>{if(!ok)return;if(error)setError(error.message);else setRows((data??[]) as GlobalUser[]);}).catch((e:unknown)=>ok&&setError(msg(e))).finally(()=>ok&&setLoading(false));return()=>{ok=false;};},[db,search,role,active,offset,version]);
-  async function change(user:GlobalUser){const reason=window.prompt(user.ativo?'Justificativa para desativar o acesso:':'Justificativa para reativar o acesso:');if(!reason)return;setBusy(true);setError('');try{const {error}=await db.rpc('plataforma_usuario_status',{p_id:user.id,p_ativo:!user.ativo,p_justificativa:reason});if(error)throw error;setVersion(v=>v+1);}catch(e){setError(msg(e));}finally{setBusy(false);}}
-  async function saveReset(event:FormEvent<HTMLFormElement>){event.preventDefault();if(!reset)return;const input=new FormData(event.currentTarget);setBusy(true);setError('');try{const {data,error}=await db.functions.invoke('admin',{body:{acao:'redefinir_senha',usuario_id:reset.id,senha:input.get('senha')}});if(error instanceof FunctionsHttpError){const response=error.context as Response;const body=await response.json().catch(()=>null);throw new Error(body?.error??body?.message??'Erro HTTP '+response.status);}if(error)throw error;if(data?.error)throw new Error(data.error);setReset(null);}catch(e){setError(msg(e));}finally{setBusy(false);}}
-  return <section className="admin-suite"><div className="admin-title"><div><h1>Usuários e acessos</h1><p>Contas globais e de restaurantes; senhas nunca são exibidas.</p></div></div>{error&&<Notice>{error}</Notice>}
-    <div className="admin-filters"><label>Nome, login, e-mail ou restaurante<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setOffset(0);}}/></label><label>Perfil<select value={role} onChange={e=>{setRole(e.target.value);setOffset(0);}}><option value="">Todos</option>{['SUPER_ADMIN','PROPRIETARIO','GERENTE','GARCOM','COZINHA','BAR','BALCAO','CAIXA'].map(x=><option key={x}>{x}</option>)}</select></label><label>Situação<select value={active} onChange={e=>{setActive(e.target.value);setOffset(0);}}><option value="">Todas</option><option value="true">Ativos</option><option value="false">Inativos</option></select></label></div>
-    {loading?<Skeleton label="Carregando usuários…"/>:!rows.length?<p className="admin-empty">Nenhum usuário encontrado.</p>:<div className="sales-table-wrap"><table className="sales-table"><thead><tr><th>Usuário</th><th>Login / e-mail</th><th>Restaurante</th><th>Perfil</th><th>Criado em</th><th>Status</th><th>Ações</th></tr></thead><tbody>{rows.map(u=><tr key={u.id}><td>{u.nome}</td><td>{u.login}{u.email&&u.email!==u.login?<small className="platform-subline">{u.email}</small>:null}</td><td>{u.restaurante??'FoodLive'}</td><td>{u.perfil}{u.pode_gerenciar_equipe&&<small className="platform-subline">Gerencia equipe</small>}</td><td>{date(u.criado_em)}</td><td>{u.ativo?'Ativo':'Inativo'}</td><td><div className="operation-actions"><button className="ghost" disabled={busy||u.perfil==='SUPER_ADMIN'&&!u.ativo} onClick={()=>void change(u)}>{u.ativo?'Desativar':'Reativar'}</button><button className="ghost" disabled={busy||!u.ativo} onClick={()=>setReset(u)}>Redefinir senha</button></div></td></tr>)}</tbody></table></div>}
-    <div className="catalog-pages"><button className="ghost" disabled={offset===0||loading} onClick={()=>setOffset(Math.max(0,offset-50))}>Anterior</button><span>Exibindo {rows.length} contas</span><button className="ghost" disabled={rows.length<50||loading} onClick={()=>setOffset(offset+50)}>Próxima</button></div>
-    {reset&&<form className="platform-dialog-form" onSubmit={saveReset}><h2>Redefinir senha · {reset.nome}</h2><label>Nova senha<input name="senha" type="password" minLength={8} maxLength={72} required autoComplete="new-password"/></label><div className="operation-actions"><button disabled={busy}>{busy?'Salvando…':'Redefinir senha'}</button><button type="button" className="ghost" onClick={()=>setReset(null)}>Cancelar</button></div></form>}
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { FunctionsHttpError } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Restaurant } from '../Management';
+import { Drawer } from '../Comandas';
+import { PasswordInput, Skeleton } from '../Design';
+import { operationalRoles } from '../permissions';
+import { date, msg } from './shared';
+
+type GlobalUser = { id:string; nome:string; login:string; perfil:string; ativo:boolean; restaurante:string|null; email:string|null; criado_em:string|null; pode_gerenciar_equipe:boolean };
+type Action = { kind:'create' } | { kind:'status'|'password'|'delete'; user:GlobalUser };
+type Sector = { id:string; nome:string };
+const roles: Record<string,string> = { SUPER_ADMIN:'Super-admin', PROPRIETARIO:'Proprietário', ...operationalRoles };
+const pageSize = 50;
+
+async function invoke(db:SupabaseClient, name:string, body:Record<string,unknown>) {
+  const result=await db.functions.invoke(name,{body});
+  if(result.error instanceof FunctionsHttpError){
+    const response=result.error.context as Response;
+    const detail=await response.json().catch(()=>null);
+    throw new Error(detail?.error??detail?.message??`Erro HTTP ${response.status}`);
+  }
+  if(result.error)throw result.error;
+  if(result.data?.error)throw new Error(result.data.error);
+}
+
+export function PlatformUsers({db,restaurants}:{db:SupabaseClient;restaurants:Restaurant[]}) {
+  const [search,setSearch]=useState('');
+  const [role,setRole]=useState('');
+  const [active,setActive]=useState('');
+  const [offset,setOffset]=useState(0);
+  const [version,setVersion]=useState(0);
+  const [rows,setRows]=useState<GlobalUser[]>([]);
+  const [error,setError]=useState('');
+  const [dialogError,setDialogError]=useState('');
+  const [message,setMessage]=useState('');
+  const [loading,setLoading]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [action,setAction]=useState<Action>();
+
+  useEffect(()=>{
+    let current=true;
+    setLoading(true);setError('');
+    void Promise.resolve(db.rpc('plataforma_usuarios',{
+      p_busca:search.trim(),p_perfil:role,p_ativo:active===''?null:active==='true',p_limite:pageSize,p_deslocamento:offset,
+    })).then(({data,error:loadError})=>{
+      if(!current)return;
+      if(loadError)throw loadError;
+      const loaded=(data??[]) as GlobalUser[];
+      if(!loaded.length&&offset>0)setOffset(previous=>Math.max(0,previous-pageSize));
+      else setRows(loaded);
+    }).catch(cause=>{if(current)setError(msg(cause));}).finally(()=>{if(current)setLoading(false);});
+    return ()=>{current=false;};
+  },[db,search,role,active,offset,version]);
+
+  function open(next:Action){setAction(next);setDialogError('');setMessage('');}
+
+  async function submit(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!action||busy)return;
+    const input=new FormData(event.currentTarget);
+    const read=(key:string)=>String(input.get(key)??'').trim();
+    setBusy(true);setDialogError('');
+    try {
+      if(action.kind==='create'){
+        const profile=read('perfil');
+        const credentials={restaurante_id:read('restaurante'),nome:read('nome'),senha:input.get('senha')};
+        if(profile==='PROPRIETARIO')await invoke(db,'admin',{acao:'criar',...credentials,email:read('email')});
+        else await invoke(db,'funcionarios',{...credentials,perfil:profile,login:read('login').toLowerCase(),setores:input.getAll('setor')});
+        setSearch(profile==='PROPRIETARIO'?read('email'):read('login'));setRole('');setActive('');setOffset(0);
+        setMessage('Conta criada. Compartilhe a senha inicial em privado.');
+      }else if(action.kind==='password'){
+        await invoke(db,'admin',{acao:'redefinir_senha',usuario_id:action.user.id,senha:input.get('senha')});
+        setMessage('Senha atualizada.');
+      }else if(action.kind==='status'){
+        const {error:saveError}=await db.rpc('plataforma_usuario_status',{p_id:action.user.id,p_ativo:!action.user.ativo,p_justificativa:read('motivo')});
+        if(saveError)throw saveError;
+        setMessage(action.user.ativo?'Conta desativada.':'Conta reativada.');
+      }else{
+        const {error:deleteError}=await db.rpc('plataforma_excluir_usuario',{p_id:action.user.id,p_confirmacao:read('confirmacao'),p_justificativa:read('motivo')});
+        if(deleteError)throw deleteError;
+        setMessage('Conta excluída.');
+      }
+      setAction(undefined);setVersion(previous=>previous+1);
+    }catch(cause){setDialogError(msg(cause));}finally{setBusy(false);}
+  }
+
+  const title=action?.kind==='create'?'Nova conta':action?.kind==='password'?'Redefinir senha':action?.kind==='delete'?'Excluir conta':action?.user.ativo?'Desativar conta':'Reativar conta';
+  return <section className="admin-suite">
+    <div className="admin-title"><div><h1>Usuários e acessos</h1><p>Gerencie proprietários e funcionários de todos os restaurantes.</p></div><button type="button" onClick={()=>open({kind:'create'})} disabled={!restaurants.some(restaurant=>restaurant.ativo)}>Nova conta</button></div>
+    {message&&<p className="access-success" role="status">{message}</p>}
+    {error&&<p className="notice" role="alert">{error}</p>}
+    <div className="admin-filters">
+      <label>Nome, login, e-mail ou restaurante<input type="search" value={search} onChange={event=>{setSearch(event.target.value);setOffset(0);}}/></label>
+      <label>Perfil<select value={role} onChange={event=>{setRole(event.target.value);setOffset(0);}}><option value="">Todos</option>{Object.entries(roles).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+      <label>Situação<select value={active} onChange={event=>{setActive(event.target.value);setOffset(0);}}><option value="">Todas</option><option value="true">Ativos</option><option value="false">Inativos</option></select></label>
+    </div>
+    {loading?<Skeleton label="Carregando usuários…"/>:!error&&(!rows.length?<p className="admin-empty">Nenhum usuário encontrado.</p>:<div className="sales-table-wrap"><table className="sales-table">
+      <thead><tr><th>Usuário</th><th>Login / e-mail</th><th>Restaurante</th><th>Perfil</th><th>Criado em</th><th>Status</th><th>Ações</th></tr></thead>
+      <tbody>{rows.map(user=><tr key={user.id}>
+        <th scope="row">{user.nome}</th><td>{user.login}{user.email&&user.email!==user.login&&<small className="platform-subline">{user.email}</small>}</td><td>{user.restaurante??'FoodLive'}</td>
+        <td>{roles[user.perfil]??user.perfil}{user.pode_gerenciar_equipe&&<small className="platform-subline">Gerencia equipe</small>}</td><td>{date(user.criado_em)}</td><td>{user.ativo?'Ativo':'Inativo'}</td>
+        <td><div className="operation-actions">
+          <button type="button" className="ghost" onClick={()=>open({kind:'status',user})}>{user.ativo?'Desativar':'Reativar'}</button>
+          <button type="button" className="ghost" disabled={user.perfil==='SUPER_ADMIN'&&!user.ativo} onClick={()=>open({kind:'password',user})}>Redefinir senha</button>
+          {user.perfil!=='SUPER_ADMIN'&&<button type="button" className="text-button account-delete" onClick={()=>open({kind:'delete',user})}>Excluir</button>}
+        </div></td>
+      </tr>)}</tbody>
+    </table></div>)}
+    <nav className="catalog-pages" aria-label="Paginação de usuários"><button className="ghost" disabled={offset===0||loading} onClick={()=>setOffset(Math.max(0,offset-pageSize))}>Anterior</button><span>Página {offset/pageSize+1}</span><button className="ghost" disabled={!!error||rows.length<pageSize||loading} onClick={()=>setOffset(offset+pageSize)}>Próxima</button></nav>
+    {action&&<Drawer title={title} onClose={()=>{if(!busy)setAction(undefined);}}>
+      <form className="sheet-form" onSubmit={event=>void submit(event)}>
+        {action.kind==='create'?<AccountFields db={db} restaurants={restaurants}/>:<>
+          <p><strong>{action.user.nome}</strong> · {action.user.login} · {action.user.restaurante??'FoodLive'}</p>
+          {action.kind==='delete'&&<>
+            <p className="notice">A exclusão é permanente. Contas com histórico operacional devem ser desativadas.</p>
+            <label>Digite o usuário <strong>{action.user.login}</strong> para confirmar<input name="confirmacao" required autoComplete="off" autoCapitalize="none" spellCheck={false}/></label>
+          </>}
+          {action.kind==='password'?<label>Nova senha<PasswordInput minimum={8} autocomplete="new-password"/></label>:<label>Justificativa<input name="motivo" minLength={5} maxLength={500} required/></label>}
+        </>}
+        {dialogError&&<p className="notice" role="alert">{dialogError}</p>}
+        <div className="operation-actions"><button disabled={busy} className={action.kind==='delete'?'account-delete-confirm':undefined}>{busy?'Processando…':action.kind==='create'?'Criar conta':title}</button><button type="button" className="ghost" disabled={busy} onClick={()=>setAction(undefined)}>Cancelar</button></div>
+      </form>
+    </Drawer>}
   </section>;
 }
 
+function AccountFields({db,restaurants}:{db:SupabaseClient;restaurants:Restaurant[]}) {
+  const [restaurantId,setRestaurantId]=useState('');
+  const [role,setRole]=useState('GARCOM');
+  const [sectors,setSectors]=useState<Sector[]>([]);
+  const [sectorError,setSectorError]=useState('');
+  const [loading,setLoading]=useState(false);
+  const production=role==='BAR'||role==='COZINHA';
+  useEffect(()=>{
+    if(!production||!restaurantId)return;
+    let current=true;
+    setLoading(true);setSectors([]);setSectorError('');
+    void Promise.resolve(db.from('setores').select('id,nome').eq('restaurante_id',restaurantId).eq('ativo',true).order('nome')).then(({data,error})=>{
+      if(!current)return;
+      if(error)throw error;
+      setSectors(data??[]);
+    }).catch(cause=>{if(current)setSectorError(msg(cause));}).finally(()=>{if(current)setLoading(false);});
+    return ()=>{current=false;};
+  },[db,production,restaurantId]);
+  return <>
+    <label>Restaurante<select name="restaurante" value={restaurantId} onChange={event=>{setSectors([]);setRestaurantId(event.target.value);}} required><option value="">Selecione um restaurante ativo</option>{restaurants.filter(item=>item.ativo).map(item=><option key={item.id} value={item.id}>{item.nome}</option>)}</select></label>
+    <label>Perfil<select name="perfil" value={role} onChange={event=>setRole(event.target.value)}>{Object.entries({PROPRIETARIO:'Proprietário',...operationalRoles}).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+    <label>Nome<input name="nome" minLength={2} maxLength={100} required/></label>
+    {role==='PROPRIETARIO'?<label>E-mail<input name="email" type="email" maxLength={254} required/></label>:<label>Usuário<input name="login" autoComplete="off" autoCapitalize="none" pattern="[a-z0-9][a-z0-9._\-]{1,39}" maxLength={40} required/></label>}
+    {production&&restaurantId&&<fieldset key={restaurantId}><legend>Setores de produção</legend>{loading?<p>Carregando setores…</p>:sectorError?<p role="alert">{sectorError}</p>:sectors.length?sectors.map(sector=><label key={sector.id} className="checkbox"><input name="setor" type="checkbox" value={sector.id}/>{sector.nome}</label>):<p>Cadastre um setor ativo no restaurante antes de criar esta conta.</p>}</fieldset>}
+    <label>Senha inicial<PasswordInput minimum={8} autocomplete="new-password"/></label>
+  </>;
+}

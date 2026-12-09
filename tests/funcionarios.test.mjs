@@ -22,13 +22,13 @@ function environment(role,delegated,linkResult={}){
   vm.runInNewContext(code,{Response,console,Deno:{serve:fn=>{handler=fn;},env:{get:x=>x}},createClient:(_,key)=>key==='SUPABASE_SERVICE_ROLE_KEY'?admin:caller});
   return {send:async(overrides={})=>handler(new Request('https://example.org',{method:'POST',body:JSON.stringify({nome:'Maria',login:'maria',senha:'inicial123',perfil:'GARCOM',setores:[],restaurante_id:'tenant',...overrides})})),counts:()=>[created,linked,removed]};
 }
-test('proprietário e gerente delegado criam equipe da própria empresa',async()=>{
-  for(const role of ['PROPRIETARIO','GERENTE']){
+test('Super-admin, proprietário e gerente delegado podem provisionar a equipe autorizada',async()=>{
+  for(const role of ['SUPER_ADMIN','PROPRIETARIO','GERENTE']){
     const env=environment(role,true);assert.equal((await env.send()).status,200);assert.deepEqual(env.counts(),[1,1,0]);
   }
 });
 test('nega criação antes de chamar Auth para perfil, restaurante ou delegação inválidos',async()=>{
-  for(const [role,delegated,overrides] of [['SUPER_ADMIN',false,{}],['GARCOM',false,{}],['GERENTE',false,{}],['GERENTE',true,{perfil:'GERENTE'}],['PROPRIETARIO',false,{restaurante_id:'outro'}]]){
+  for(const [role,delegated,overrides] of [['GARCOM',false,{}],['GERENTE',false,{}],['GERENTE',true,{perfil:'GERENTE'}],['PROPRIETARIO',false,{restaurante_id:'outro'}]]){
     const env=environment(role,delegated);assert.equal((await env.send(overrides)).status,403);assert.deepEqual(env.counts(),[0,0,0]);
   }
 });

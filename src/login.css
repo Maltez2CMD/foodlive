@@ -60,3 +60,6 @@
 @media (min-width: 48rem) {
   .private-login.private-login-gallery { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
 }
+.private-login.team-entry {min-height:0;grid-template-columns:minmax(0,1fr);max-width:27rem;margin-block:clamp(1rem,6vw,3rem);}
+.team-entry .private-login-card {padding:clamp(1.15rem,5vw,2rem);}
+.team-entry .private-login-card p {margin-bottom:1rem;color:var(--muted);}

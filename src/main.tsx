@@ -22,13 +22,18 @@ import { Tables } from './Comandas';
 import { CashDesk } from './CashDesk';
 import { AccessManagement } from './AccessManagement';
 import { RoleGuide } from './RoleGuide';
+import { ViewRecovery } from './ViewRecovery';
 import CardFanCarousel from './components/ui/card-fan-carousel';
 import { watchChanges } from './realtime';
 import './style.css';
 import './premium.css';
 import './login.css';
 
-const db = createClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_ANON_KEY);
+const configuredClient = (()=>{
+  try { return createClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_ANON_KEY); }
+  catch { return undefined; }
+})();
+const db = configuredClient!;
 const origin = location.origin;
 const teamSlug = /^\/r\/([a-z0-9-]+)\/?$/.exec(location.pathname)?.[1];
 const platform = /^\/plataforma\/?$/.test(location.pathname);
@@ -273,8 +278,9 @@ function App() {
     if(session&&!i)return <section className="formcard"><h1>Acesso ao FoodLive</h1><p>{access?.state==='SUSPENSO'?'O restaurante está suspenso.':access?.state==='INATIVO'?'Seu acesso está inativo.':!navigator.onLine?'Conecte-se para validar a sessão.':!access?'A conta autenticou, mas não foi possível consultar o perfil no Supabase.':platform?'A conta autenticou, mas não tem um perfil Super-admin ativo vinculado no Supabase.':'Solicite acesso ao administrador do FoodLive.'}</p></section>;
     if(i&&wrongRoute)return <section><h1>Acesso restrito</h1><p>Use o endereço correspondente ao seu perfil.</p><a href={superAdmin?'/plataforma':'/'}>Abrir minha área</a></section>;
     const showGallery = !platform && !teamSlug && (mode === 'home' || mode === 'login');
-    return <div className={showGallery ? 'private-login private-login-gallery' : 'private-login'}>
-      <section className="private-login-hero">
+    const teamEntry=!!teamSlug&&mode==='team';
+    return <div className={showGallery?'private-login private-login-gallery':teamEntry?'private-login team-entry':'private-login'}>
+      {!teamEntry&&<section className="private-login-hero">
         <div className="login-brand"><img src="/icon-192.png" alt="" width="44" height="44"/>FoodLive</div>
         <h1>Operação do restaurante</h1>
         <p>Atendimento, pedidos e produção em um só sistema.</p>
@@ -283,17 +289,17 @@ function App() {
           <span><Icon name="orders"/>Pedido</span><Icon name="chevron" size={14}/>
           <span><Icon name="check"/>Entrega</span>
         </div>}
-      </section>
+      </section>}
       <section className="formcard private-login-card">
-        <div className="login-heading"><span><Icon name="lock" size={16}/>Acesso privado</span><h2>{mode==='recover'?'Recupere sua senha':platform?'Painel do administrador':mode==='team'?'Acesso da equipe':'Acesso ao FoodLive'}</h2></div>
-        <p>{mode==='recover'?'Informe o e-mail cadastrado.':'Use a conta fornecida pelo administrador.'}</p>
+        <div className="login-heading">{!teamEntry&&<span><Icon name="lock" size={16}/>Acesso privado</span>}<h2>{mode==='recover'?'Recupere sua senha':platform?'Painel do administrador':mode==='team'?'Acesso da equipe':'Acesso ao FoodLive'}</h2></div>
+        <p>{teamEntry?teamSlug:mode==='recover'?'Informe o e-mail cadastrado.':'Use a conta fornecida pelo administrador.'}</p>
         <form onSubmit={e=>submit(e,auth)}>
-          {mode==='team'?<>{!platform&&<label>Restaurante<input name="slug" defaultValue={teamSlug} readOnly={!!teamSlug} pattern="[a-z0-9]+(-[a-z0-9]+)*" required/></label>}<label>{platform?'Usuário ou e-mail do Super-admin':'Usuário'}<input name="login" required autoComplete="username"/></label></>:<label>E-mail<input name="email" type="email" required autoComplete="email"/></label>}
+          {mode==='team'?<>{!platform&&!teamSlug&&<label>Restaurante<input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" required/></label>}<label>{platform?'Usuário ou e-mail do Super-admin':'Usuário'}<input name="login" required autoComplete="username" autoCapitalize="none" spellCheck={false}/></label></>:<label>E-mail<input name="email" type="email" required autoComplete="email"/></label>}
           {mode!=='recover'&&<label>Senha<PasswordInput/></label>}
           {!platform&&mode!=='recover'&&mode!=='team'&&<button type="button" className="text-button recovery-link" onClick={()=>nav('recover')}>Esqueci minha senha</button>}
           <button disabled={busy}>{busy?'Processando…':mode==='recover'?'Enviar link':'Entrar'}</button>
         </form>
-        {!platform&&<nav className="auth-nav" aria-label="Tipo de acesso">
+        {!platform&&!teamEntry&&<nav className="auth-nav" aria-label="Tipo de acesso">
           {mode!=='login'&&mode!=='home'&&<button className="text-button" onClick={()=>nav('login')}>{mode==='recover'?'Voltar ao login':'Acesso do proprietário'}</button>}
           {mode!=='team'&&mode!=='recover'&&<button className="text-button" onClick={()=>nav('team')}>Acesso da equipe</button>}
         </nav>}
@@ -304,7 +310,7 @@ function App() {
   if(allowed&&(superAdmin||manager||cash)){
     return <><a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
       <AppShell name={restaurant?.nome??'FoodLive'} identity={roleNames[i!.perfil]} logo={logo} items={destinations} active={active} select={navigate} theme={theme} toggle={toggleTheme} profile={profile}>
-        <main id="conteudo" className="shell-main" tabIndex={-1}>{alert}<RoleGuide role={i!.perfil} label={roleNames[i!.perfil]}/>
+        <main id="conteudo" className="shell-main" tabIndex={-1}>{alert}<RoleGuide role={i!.perfil} label={roleNames[i!.perfil]}/><ViewRecovery resetKey={workspace}>
           {superAdmin?<Suspense fallback={<Skeleton/>}><PlatformPage key={workspace} page={workspace} db={db} restaurants={access!.restaurants} reload={reload}/></Suspense>:restaurant&&i&&<>
             {manager&&workspace==='overview'&&<>
               {owner&&restaurant.onboarding_etapa!==null&&restaurant.onboarding_etapa<8&&<aside className="setup-banner"><div><strong>Configuração inicial</strong><p>Continue a preparação do restaurante de onde parou.</p></div><button className="ghost" onClick={()=>{setSettingsView('assistente');navigate('setup');}}>Continuar</button></aside>}
@@ -336,7 +342,7 @@ function App() {
               initialView={operationView} kitchenMode={workspace==='kitchen'} selectedTable={workspace==='new-order'?selectedTable:undefined}
               onOpenTable={id=>{setSelectedTable(id);navigate('tables');}}/>}
           </>}
-        </main>
+        </ViewRecovery></main>
       </AppShell>
     </>;
   }
@@ -346,17 +352,18 @@ function App() {
     <header className="standalone-header">{primaryLogo}<div className="toolbar-actions"><ThemeButton theme={theme} toggle={toggleTheme}/>{profile??<details className="profile-menu"><summary aria-label="Configurações do aplicativo"><Icon name="settings"/></summary><div><Install/></div></details>}</div></header>
     <main id="conteudo" tabIndex={-1} className={allowed&&operated&&i?.perfil==='GARCOM'?'waiter-main':undefined}>
       {alert}
-      {allowed&&operated&&restaurant&&i?<><div className="page-title compact-title"><div><h1>{restaurant.nome}</h1></div></div><RoleGuide role={i.perfil} label={roleNames[i.perfil]}/>
+      {allowed&&operated&&restaurant&&i?<><div className="page-title compact-title"><div><h1>{restaurant.nome}</h1></div></div>{i.perfil!=='GARCOM'&&<RoleGuide role={i.perfil} label={roleNames[i.perfil]}/>}
         <Operation key={i.id} db={db} actor={{...i,restaurante_id:restaurant.id}} delay={restaurant.limite_atraso}/></>:renderAccess()}
 
     </main>
-    <footer><strong>FoodLive</strong><a href="/apresentacao">Conheça o FoodLive</a><a href="/termos">Termos de uso</a><a href="/privacidade">Privacidade</a></footer>
+    {!(allowed&&i?.perfil==='GARCOM')&&!teamSlug&&<footer><strong>FoodLive</strong><a href="/apresentacao">Conheça o FoodLive</a><a href="/termos">Termos de uso</a><a href="/privacidade">Privacidade</a></footer>}
   </>;
 }
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById('root')!).render(<ViewRecovery>{
   /^\/apresentacao\/?$/.test(location.pathname)
     ? <Suspense fallback={<Skeleton label="Carregando a apresentação…"/>}><Presentation/></Suspense>
-    : <App/>,
+    : configuredClient?<App/>:<main><section className="formcard" role="alert"><h1>FoodLive indisponível</h1><p>O endereço do banco de dados ou a chave pública estão faltando na publicação.</p></section></main>
+}</ViewRecovery>,
 );
 
 

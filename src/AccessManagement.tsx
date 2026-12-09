@@ -89,13 +89,13 @@ export function AccessManagement({db,restaurant,owners,onChange,actorRole='SUPER
       if(editing){
         const {error:saveError}=await db.rpc('salvar_perfil_privado',{
           p_restaurante:restaurant.id,p_id:editing.id,p_nome:nome,p_perfil:role,p_ativo:input.has('ativo'),p_setores:setorIds,
-          p_pode_gerenciar_equipe:canAssignManager&&role==='GERENTE'&&input.has('gerenciarEquipe'),
+          p_pode_gerenciar_equipe:role==='GERENTE'&&(actorRole==='SUPER_ADMIN'?editing.pode_gerenciar_equipe:actorRole==='PROPRIETARIO'&&input.has('gerenciarEquipe')),
         });
         if(saveError)throw saveError;
       }else{
         await invoke({restaurante_id:restaurant.id,nome,login,
           senha:input.get('senha'),perfil:role,setores:setorIds,ativo:input.has('ativo'),
-          pode_gerenciar_equipe:canAssignManager&&role==='GERENTE'&&input.has('gerenciarEquipe')});
+          pode_gerenciar_equipe:actorRole==='PROPRIETARIO'&&role==='GERENTE'&&input.has('gerenciarEquipe')});
         setCreatedInfo({login,url:teamUrl});
       }
       setMode('list');setEditing(undefined);
@@ -106,7 +106,7 @@ export function AccessManagement({db,restaurant,owners,onChange,actorRole='SUPER
   return <div className="private-access admin-detail-block">
     <div className="panel-heading">
       <h3>Equipe</h3>
-      {canManageTeam&&actorRole!=='SUPER_ADMIN'&&restaurant.ativo&&mode==='list'&&<button disabled={busy||loading} onClick={()=>{setEditing(undefined);setRole('GARCOM');setMode('new');}}>Novo funcionário</button>}
+      {canManageTeam&&restaurant.ativo&&mode==='list'&&<button disabled={busy||loading} onClick={()=>{setEditing(undefined);setRole('GARCOM');setMode('new');}}>Novo funcionário</button>}
     </div>
     <p>As contas criadas aqui pertencem a <strong>{restaurant.nome}</strong>. <a href={teamUrl}>Abrir login da equipe</a>.</p>
     {location.protocol!=='https:'&&!import.meta.env.VITE_PUBLIC_APP_URL&&<p>Esta prévia é local. Para a equipe entrar pelo celular, use o endereço HTTPS publicado.</p>}
@@ -135,7 +135,7 @@ export function AccessManagement({db,restaurant,owners,onChange,actorRole='SUPER
       <label>Perfil<select value={role} onChange={e=>setRole(e.target.value as Role)}>
         {availableRoles.map(value=><option value={value} key={value}>{roles[value]}</option>)}
       </select></label>
-      {canAssignManager&&role==='GERENTE'&&<label className="checkbox"><input name="gerenciarEquipe" type="checkbox" defaultChecked={editing?.pode_gerenciar_equipe??false}/>
+      {actorRole==='PROPRIETARIO'&&role==='GERENTE'&&<label className="checkbox"><input name="gerenciarEquipe" type="checkbox" defaultChecked={editing?.pode_gerenciar_equipe??false}/>
         Pode cadastrar, editar e redefinir acesso de funcionários</label>}
       {sectorRequired&&<fieldset><legend>Setores de produção</legend>
         {sectors.filter(s=>s.ativo||links.some(link=>link.usuario_id===editing?.id&&link.setor_id===s.id)).map(sector=>

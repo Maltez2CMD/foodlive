@@ -27,6 +27,10 @@ begin
   perform public.plataforma_estornar(pagamento,'Ajuste de teste',gen_random_uuid());
   select * into strict resultado from public.plataforma_cobrancas(empresa);
   if resultado.saldo<>70 then raise exception 'Estorno incorreto'; end if;
+  if (public.plataforma_resumo(current_date,true)->>'pendente')::numeric is null
+    or (public.plataforma_resumo(current_date,true)->>'pendente')::numeric<70 then
+    raise exception 'O resumo global não inclui o saldo pendente';
+  end if;
   perform set_config('request.jwt.claim.sub',dono::text,true);
   perform public.salvar_perfil_privado(empresa,gerente,'Gerente teste','GERENTE',true,'{}','gerente',true);
   perform set_config('request.jwt.claim.sub',gerente::text,true);

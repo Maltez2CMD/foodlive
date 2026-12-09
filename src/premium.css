@@ -222,8 +222,16 @@ h1,h2 {font-family:var(--font-display)}
   .report-card {margin-bottom:.75rem}
   .order-board {grid-template-columns:1fr}
   .waiter-main {padding-bottom:5rem}
-  .waiter-nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));position:fixed;inset:auto 0 0;z-index:5;margin:0!important;padding:.55rem .7rem max(.55rem,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--surface)}
-  .waiter-nav button{min-height:52px}
+  .operation .waiter-nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));position:fixed;inset:auto max(.8rem,env(safe-area-inset-right)) max(.75rem,env(safe-area-inset-bottom)) max(.8rem,env(safe-area-inset-left));z-index:5;margin:0 auto!important;width:auto;max-width:23rem;padding:.3rem;gap:.25rem;border:1px solid var(--control-line);border-radius:999px;background:var(--surface);box-shadow:0 .35rem 1.5rem #13112936;}
+  @supports (backdrop-filter:blur(10px)) {
+    .operation .waiter-nav {background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(10px);}
+  }
+  .operation .waiter-nav button {min-height:52px;border-radius:999px;}
+  .operation .waiter-nav button[aria-pressed='true'] {background:var(--primary-hover);color:#fff;}
+  .is-compact .shell-identity div,.is-compact .sidebar-group p,.is-compact .sidebar-group button span {position:static;width:auto;height:auto;overflow:visible;clip-path:none;}
+  .is-compact .sidebar-group button,.is-compact .shell-identity {justify-content:flex-start;}
+  .orders-screen .orders-toolbar {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;}
+  .orders-screen .order-list {grid-template-columns:minmax(0,1fr);}
 }
 @media(max-width:28rem){
   .product-toolbar{gap:.2rem;padding-inline:.35rem}
@@ -354,6 +362,9 @@ button.table-card { display:grid;justify-items:start;gap:.44rem;min-height:132px
 .platform-form form>p,.platform-form form>button,.platform-form form>.checkbox,.platform-dialog-form h2,.platform-dialog-form>p,.platform-dialog-form form h2,.platform-dialog-form form p,.platform-dialog-form form .support-history,.platform-dialog-form form .operation-actions {grid-column:1/-1}
 .platform-dialog-form {margin:1rem 0;box-shadow:0 8px 30px #0f172a12}
 .platform-dialog-form form {display:contents}
+.account-delete {color:var(--danger)}
+.account-delete-confirm {background:#991b1b;color:#fff}
+.account-delete-confirm:hover:not(:disabled) {background:#7f1d1d}
 .platform-dialog-form .support-history {max-height:14rem;overflow:auto;border-block:1px solid var(--line);padding:.5rem}
 .platform-dialog-form .support-history article {padding:.45rem 0;border-bottom:1px solid var(--line)}
 .platform-dialog-form .support-history p {margin:.2rem 0}

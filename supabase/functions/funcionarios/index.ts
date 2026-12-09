@@ -35,7 +35,6 @@ Deno.serve(async req => {
       if(result.error) return reply({error:'O Supabase não aceitou a nova senha'},400);
       return reply({id:target});
     }
-    if(actor.perfil==='SUPER_ADMIN')return reply({error:'O proprietário ou um gerente autorizado cadastra a equipe no restaurante.'},403);
     if(typeof nome!=='string'||nome.trim().length<2||nome.length>100
       ||typeof login!=='string'||!/^[a-z0-9][a-z0-9._-]{1,39}$/.test(login)
       ||typeof ativo!=='boolean'||!roles.includes(perfil)||!Array.isArray(setores)
