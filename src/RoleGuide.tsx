@@ -7,7 +7,7 @@ const tips: Record<string, string[]> = {
   GARCOM: ['Toque numa mesa aberta e use + ao lado do produto para lançar rapidamente.', 'Abra o carrinho flutuante para revisar e enviar. Toque no sino para conferir os avisos de pedidos.'],
   COZINHA: ['Leia a mesa, quantidade, adicionais e observações em cada pedido.', 'Este painel exibe a fila do setor. A atualização do status fica com a administração.'],
   BAR: ['Confira a fila de bebidas, a mesa e as observações de cada item.', 'Este painel exibe somente os pedidos do seu setor.'],
-  BALCAO: ['Use a fila para localizar os itens prontos para retirada.', 'Confirme a retirada e indique o atendente que retirou o pedido.'],
+  BALCAO: ['Use a fila para localizar os itens prontos e o garçom responsável.', 'Quem lançou o pedido confirma a entrega na própria tela.'],
   CAIXA: ['Abra o turno antes de operar o caixa.', 'Abra a comanda pela fila de fechamento e confira o saldo antes de registrar o pagamento.'],
 };
 

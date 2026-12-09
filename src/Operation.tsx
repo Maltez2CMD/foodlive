@@ -15,7 +15,7 @@ type Group = Row & { produto_id: string; minimo: number; maximo: number; obrigat
 type Option = Row & { grupo_id: string; preco: number; disponivel: boolean };
 type Line = { id: string; produto_id: string; preco: number; quantidade: number; observacoes: string; adicionais: {id: string; preco: number}[] };
 type Pending = { p_id: string; p_atendimento: string; p_itens: Line[]; erro?: string };
-type Item = Row & { direto_na_conta?:boolean; pedido_id: string; setor_id: string; quantidade: number; status: string; observacoes: string; criado_em: string; preco: number; pedido_item_adicionais: (Row & {preco:number})[]; movimentacoes_itens: {novo:string;motivo:string|null;criado_em:string;usuario_id:string}[]; entregas: { retirado_por: string } | null };
+type Item = Row & { direto_na_conta?:boolean; pedido_id: string; setor_id: string; quantidade: number; status: string; observacoes: string; criado_em: string; preco: number; pedido_item_adicionais: (Row & {preco:number})[]; movimentacoes_itens: {novo:string;motivo:string|null;criado_em:string;usuario_id:string}[] };
 type Order = { id: string; atendimento_id: string; garcom_id: string };
 type Service = { id: string; mesa_id: string; aberto_em:string; encerrado_em: string | null };
 type Notice = { id: string; tipo: string; lida_em: string | null; item_id: string; criado_em: string | null };
@@ -23,10 +23,10 @@ type Snapshot = {
   mesas: (Row & {ativo: boolean})[]; setores: (Row & {ativo: boolean})[]; categorias: (Row & {ativo: boolean;tipo_cardapio?:CatalogKind|null})[];
   produtos: Product[]; grupos_adicionais: Group[]; opcoes_adicionais: Option[];
   atendimentos: Service[]; pedidos: Order[]; pedido_itens: Item[];
-  notificacoes: Notice[]; atendimentos_garcons: { atendimento_id: string; garcom_id: string }[];
+  notificacoes: Notice[];
   usuarios: (Row & {ativo: boolean; perfil?: string})[];
 };
-const empty: Snapshot = { mesas: [], setores: [], categorias: [], produtos: [], grupos_adicionais: [], opcoes_adicionais: [], atendimentos: [], pedidos: [], pedido_itens: [], notificacoes: [], atendimentos_garcons: [], usuarios: [] };
+const empty: Snapshot = { mesas: [], setores: [], categorias: [], produtos: [], grupos_adicionais: [], opcoes_adicionais: [], atendimentos: [], pedidos: [], pedido_itens: [], notificacoes: [], usuarios: [] };
 function orderId(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -53,7 +53,6 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
   const waiterView = perfil==='GARCOM';
   const waiter = manager || perfil === 'GARCOM';
   const production = ['COZINHA','BAR'].includes(perfil);
-  const counter = manager || perfil === 'BALCAO';
   const key = rid + '/' + id;
   const [data, setData] = useState(empty);
   const [view, setView] = useState(initialView??(waiter ? 'Mesas' : 'Fila'));
@@ -134,7 +133,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
     try {
       const tables=(Object.keys(empty) as (keyof Snapshot)[]).filter(table=>!['pedidos','atendimentos','pedido_itens'].includes(table)
         &&(table!=='notificacoes'||waiterView)&&(waiter||!['produtos','categorias','grupos_adicionais','opcoes_adicionais'].includes(table)));
-      const itemColumns='*,pedido_item_adicionais(id,nome,preco),movimentacoes_itens(novo,motivo,criado_em,usuario_id),entregas(retirado_por)';
+      const itemColumns='*,pedido_item_adicionais(id,nome,preco),movimentacoes_itens(novo,motivo,criado_em,usuario_id)';
       async function page<T>(request:(start:number,end:number)=>PromiseLike<{data:unknown;error:unknown}>) {
         const result:T[]=[];
         for(let start=0;;start+=250){
@@ -163,7 +162,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
             if(error)throw error;
             return [table,rows??[]];
           }
-          return [table,await page((start,end)=>db.from(table).select('*').eq('restaurante_id',rid).order(table==='atendimentos_garcons'?'atendimento_id':'id').range(start,end))];
+          return [table,await page((start,end)=>db.from(table).select('*').eq('restaurante_id',rid).order('id').range(start,end))];
         })),
         page<Item>((start,end)=>db.from('pedido_itens').select(itemColumns).eq('restaurante_id',rid)
           .in('status',['NOVO','PREPARANDO','PRONTO']).order('criado_em').order('id').range(start,end)),
@@ -239,7 +238,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
     };
     let debounce: ReturnType<typeof setTimeout>;
     const channel = db.channel('operacao-'+key);
-    for (const table of ['atendimentos','pedido_itens','entregas','mesas','produtos','categorias','setores','grupos_adicionais','opcoes_adicionais','usuarios_setores',...(waiterView?['notificacoes']:[])]) {
+    for (const table of ['atendimentos','pedido_itens','mesas','produtos','categorias','setores','grupos_adicionais','opcoes_adicionais','usuarios_setores',...(waiterView?['notificacoes']:[])]) {
       channel.on('postgres_changes',{event:'*',schema:'public',table,filter:'restaurante_id=eq.'+rid},() => {
         clearTimeout(debounce);
         debounce = setTimeout(update,200);
@@ -365,6 +364,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
     return (statusFilter?i.status===statusFilter:!terminal(i.status)) && (!sector || i.setor_id===sector)
       && searchable.includes(orderSearch.trim().toLocaleLowerCase('pt-BR'));
   });
+  if(view==='Meus pedidos')items.sort((a,b)=>Number(b.status==='PRONTO')-Number(a.status==='PRONTO'));
   const tabTotal=(atendimento:string)=>data.pedido_itens
     .filter(item=>ordersById.get(item.pedido_id)?.atendimento_id===atendimento&&!['CANCELADO','RECUSADO'].includes(item.status))
     .reduce((sum,item)=>sum+amount(item),0);
@@ -460,12 +460,11 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         const order=ordersById.get(item.pedido_id);
         const minutes=Math.max(0,Math.floor((now-Date.parse(item.criado_em))/60000));
         const late=minutes>=delay&&['NOVO','PREPARANDO'].includes(item.status);
-        const staff=data.atendimentos_garcons.filter(a=>a.atendimento_id===order?.atendimento_id);
         const orderItems=data.pedido_itens.filter(line=>line.pedido_id===item.pedido_id);
         const pendingItems=orderItems.filter(line=>!terminal(line.status));
         const orderTotal=orderItems.filter(line=>!['CANCELADO','RECUSADO'].includes(line.status)).reduce((sum,line)=>sum+amount(line),0);
         const firstForOrder=items.find(line=>line.pedido_id===item.pedido_id&&!terminal(line.status))?.id===item.id;
-        const canDeliver=manager||perfil==='GARCOM'&&order?.garcom_id===id;
+        const canDeliver=waiter&&order?.garcom_id===id;
         return <article key={item.id} className={'item-ticket order-ticket'+(late?' late':'')}>
           <small>{onOpenTable&&order?.atendimento_id?<button className='text-button ticket-table-link' onClick={()=>{const mesa=data.atendimentos.find(a=>a.id===order.atendimento_id)?.mesa_id;if(mesa)onOpenTable(mesa);}}>{tableName(order.atendimento_id)}</button>:tableName(order?.atendimento_id)}{!waiterView&&` · Pedido ${item.pedido_id.slice(0,8)} · ${sectorsById.get(item.setor_id)?.nome??'Setor'}`}</small>
           <strong>{item.quantidade} × {item.nome}</strong>{!waiterView&&staffById.has(order?.garcom_id??'')&&<span>{staffById.get(order?.garcom_id??'')}</span>}
@@ -476,23 +475,19 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
             {!production&&!waiterView&&<strong>{money.format(amount(item))}</strong>}
           </div>
           {!production&&!waiterView&&firstForOrder&&orderItems.length>1&&<small>Total do pedido: {money.format(orderTotal)}</small>}
-          {!history&&online&&!production&&<div className="operation-actions">
+          {!history&&online&&(manager||canDeliver)&&<div className="operation-actions">
             {manager&&item.status==='NOVO'&&<button disabled={busy} onClick={()=>action(item.id,'PREPARANDO')}> {pendingItems.length===1?'Em preparo':'Preparar item'}</button>}
             {manager&&['NOVO','PREPARANDO'].includes(item.status)&&<button disabled={busy} onClick={()=>action(item.id,'PRONTO')}>{pendingItems.length===1?'Pedido pronto':'Item pronto'}</button>}
             {manager&&['NOVO','PREPARANDO'].includes(item.status)&&<form onSubmit={e=>{e.preventDefault();action(item.id,'RECUSADO',String(new FormData(e.currentTarget).get('motivo')));}}><input name="motivo" aria-label="Motivo da recusa" placeholder="Motivo da recusa" maxLength={500} required/><button className="ghost" disabled={busy}>Recusar</button></form>}
             {manager&&view==='Mesas'&&item.direto_na_conta&&item.status==='ENTREGUE'&&<button className='ghost' disabled={busy} onClick={()=>removeFromTab(item)}>Remover da conta</button>}
             {manager&&['NOVO','PREPARANDO'].includes(item.status)&&<button className="ghost" disabled={busy} onClick={()=>{const motivo=window.prompt('Motivo do cancelamento:')?.trim();if(motivo)action(item.id,'CANCELADO',motivo);}}>Cancelar item</button>}
-            {counter&&item.status==='PRONTO'&&!item.entregas?.retirado_por&&<form onSubmit={e=>{e.preventDefault();action(item.id,'RETIRADA',String(new FormData(e.currentTarget).get('atendente')));}}>
-              <select name="atendente" aria-label="Atendente que retirou" required defaultValue={order?.garcom_id??''}><option value="">Selecione o atendente</option>{staff.map(s=><option key={s.garcom_id} value={s.garcom_id}>{data.usuarios.find(u=>u.id===s.garcom_id)?.nome??s.garcom_id.slice(0,8)}</option>)}</select><button disabled={busy}>Confirmar retirada</button>
-            </form>}
-            {item.status==='PRONTO'&&item.entregas?.retirado_por&&<span>Retirada confirmada</span>}
-            {canDeliver&&item.status==='PRONTO'&&<button disabled={busy} onClick={()=>action(item.id,'ENTREGUE')}>{pendingItems.length===1?'Pedido entregue':'Entregar item'}</button>}
+            {canDeliver&&item.status==='PRONTO'&&<button disabled={busy} onClick={()=>action(item.id,'ENTREGUE')}>{pendingItems.length===1?'Confirmar entrega':'Confirmar entrega do item'}</button>}
             {firstForOrder&&manager&&pendingItems.filter(line=>line.status==='NOVO').length>1&&
               <button disabled={busy} onClick={()=>orderAction(item.pedido_id,'PREPARANDO')}>Pedido em preparo</button>}
             {firstForOrder&&manager&&pendingItems.filter(line=>['NOVO','PREPARANDO'].includes(line.status)).length>1&&
               <button disabled={busy} onClick={()=>orderAction(item.pedido_id,'PRONTO')}>Pedido pronto</button>}
             {firstForOrder&&canDeliver&&pendingItems.length>1&&pendingItems.every(line=>line.status==='PRONTO')&&
-              <button disabled={busy} onClick={()=>orderAction(item.pedido_id,'ENTREGUE')}>Pedido entregue</button>}
+              <button disabled={busy} onClick={()=>orderAction(item.pedido_id,'ENTREGUE')}>Confirmar entrega do pedido</button>}
           </div>}
         </article>;
   }
@@ -611,10 +606,11 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
             setPending(await updateLocal<Pending[]>(key+'/fila',queue=>(queue??[]).filter(x=>x.p_id!==p.p_id)));
           })}>Descartar</button></div>}</article>)}</div>}
       </>}
-      {view==='Fila'&&perfil!=='BALCAO'&&<div className='orders-toolbar'><label>Setor<select value={sector} onChange={e=>setSector(e.target.value)}><option value="">Todos os setores autorizados</option>{data.setores.filter(s=>!production||data.pedido_itens.some(i=>i.setor_id===s.id)).map(s=><option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
+      {view==='Fila'&&perfil!=='BALCAO'&&<div className='orders-toolbar'>
         {manager&&<><label>Buscar pedidos<input type="search" placeholder="Mesa, pedido ou produto" value={orderSearch} onChange={e=>setOrderSearch(e.target.value)}/></label>
-        <label>Status<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="">Em andamento</option>{Object.entries(statusLabel).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-        <label>Período<select value={period} onChange={e=>{periodDays.current=e.target.value;setPeriod(e.target.value);void refresh().catch(error=>setMessage(errorText(error)));}}>
+        <label>Status<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="">Em andamento</option>{Object.entries(statusLabel).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label></>}
+        <details className="order-extra-filters"><summary>{sector||period||mesaFilter||employeeFilter?'Mais filtros · ativos':'Mais filtros'}</summary><div className="order-extra-fields"><label>Setor<select value={sector} onChange={e=>setSector(e.target.value)}><option value="">Todos os setores autorizados</option>{data.setores.filter(s=>!production||data.pedido_itens.some(i=>i.setor_id===s.id)).map(s=><option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
+        {manager&&<><label>Período<select value={period} onChange={e=>{periodDays.current=e.target.value;setPeriod(e.target.value);void refresh().catch(error=>setMessage(errorText(error)));}}>
           <option value="">Fila atual e histórico recente</option><option value="1">Últimas 24 horas</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option>
         </select></label>
         <label>Mesa<select value={mesaFilter} onChange={e=>setMesaFilter(e.target.value)}><option value="">Todas</option>{data.mesas.map(mesa=><option key={mesa.id} value={mesa.id}>{mesa.nome}</option>)}</select></label>
@@ -622,7 +618,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         <div className="view-toggle" aria-label="Visualização">
           <button title="Lista" aria-label="Lista" aria-pressed={layout==='list'} className="ghost icon-button" onClick={()=>setLayout('list')}><Icon name="list"/></button>
           <button title="Kanban" aria-label="Kanban" aria-pressed={layout==='board'} className="ghost icon-button" onClick={()=>setLayout('board')}><Icon name="board"/></button>
-        </div></>}
+        </div></>}</div></details>
       </div>}
       {history&&<label>Mesa<select value={historyMesa} onChange={e=>setHistoryMesa(e.target.value)}><option value=''>Todas as mesas</option>{data.mesas.map(m=><option key={m.id} value={m.id}>{m.nome}</option>)}</select></label>}
       {(view==='Meus pedidos'||view==='Fila'&&layout==='list'||view==='Histórico')&&items.length===0&&<p className='admin-empty'>Nenhum pedido nesta visualização.</p>}

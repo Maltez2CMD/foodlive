@@ -23,6 +23,7 @@ import { CashDesk } from './CashDesk';
 import { AccessManagement } from './AccessManagement';
 import { RoleGuide } from './RoleGuide';
 import { ViewRecovery } from './ViewRecovery';
+import { useTheme } from './useTheme';
 import CardFanCarousel from './components/ui/card-fan-carousel';
 import { watchChanges } from './realtime';
 import './style.css';
@@ -69,9 +70,8 @@ function App() {
     const restore=()=>{if(!location.hash||location.hash.startsWith('#/'))setWorkspace(workspaceFromHash());};
     addEventListener('popstate',restore);return()=>removeEventListener('popstate',restore);
   },[]);
-  const [theme,setTheme]=useState(()=>localStorage.getItem('foodlive-theme')??(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));
+  const {theme,toggleTheme}=useTheme();
   const [logo,setLogo]=useState('');
-  useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('foodlive-theme',theme);},[theme]);
 
 
   async function load(current: Session | null) {
@@ -180,7 +180,6 @@ function App() {
   const canManageTeam=managesTeam(i?.perfil,i?.pode_gerenciar_equipe);
   const wrongRoute=(platform&&i?.perfil!=='SUPER_ADMIN')||(teamSlug&&restaurant?.slug!==teamSlug);
   const superAdmin=i?.perfil==='SUPER_ADMIN';
-  const toggleTheme=()=>setTheme(theme==='dark'?'light':'dark');
   const allowed=!!i&&!wrongRoute&&mode!=='reset'&&mode!=='terms'&&mode!=='privacy';
   const cash=i?.perfil==='CAIXA';
   const cashWorkspace=workspace==='tables'?'tables':'cash';

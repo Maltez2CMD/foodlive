@@ -102,6 +102,24 @@ begin
   if (select status from public.pedido_itens where id=iid) is distinct from 'PREPARANDO'
     then raise exception 'O pedido não avançou para preparo'; end if;
   perform public.movimentar_pedido(pid,'PRONTO');
+  begin
+    perform public.movimentar_item(iid,'RETIRADA',garcom::text);
+    raise exception 'Teste permitiu atribuir retirada no balcão';
+  exception when raise_exception then
+    if sqlerrm<>'Ação indisponível para este item' then raise; end if;
+  end;
+  begin
+    perform public.movimentar_item(iid,'ENTREGUE');
+    raise exception 'Teste permitiu que o gerente confirmasse a entrega de outro usuário';
+  exception when raise_exception then
+    if sqlerrm<>'Somente quem lançou o pedido pode confirmar a entrega' then raise; end if;
+  end;
+  begin
+    perform public.movimentar_pedido(pid,'ENTREGUE');
+    raise exception 'Teste permitiu que o gerente entregasse o pedido de outro usuário';
+  exception when raise_exception then
+    if sqlerrm<>'Pedido indisponível' then raise; end if;
+  end;
   perform set_config('request.jwt.claim.sub',garcom,true);
   if not exists(select 1 from public.notificacoes where item_id=iid and tipo='PRONTO') then raise exception 'Notificação ausente'; end if;
   perform public.movimentar_pedido(pid,'ENTREGUE');

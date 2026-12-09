@@ -29,11 +29,11 @@
 .waiter-order :is(h3[tabindex],.operation-editor) { scroll-margin-block: 5rem 9rem; }
 .waiter-order .operation-editor { max-width: none; }
 .waiter-bell {position:relative;background:var(--surface-subtle);border-color:var(--line);border-radius:50%;}
-.operation-heading .waiter-bell span,.waiter-cart-bubble > span {position:absolute;inset:-.25rem -.25rem auto auto;min-width:1.35rem;padding:.12rem .3rem;border-radius:999px;background:var(--brand-mustard);color:var(--brand-night);font-size:.72rem;font-weight:750;line-height:1.15;text-align:center;}
-.operation .waiter-cart-bubble {display:grid;place-items:center;position:fixed;z-index:6;inset:auto max(1.2rem,env(safe-area-inset-right)) max(1.2rem,env(safe-area-inset-bottom)) auto;width:3.65rem;height:3.65rem;padding:0;border-radius:50%;box-shadow:0 .5rem 1.7rem #17153f48;background:var(--brand-indigo);color:#fff;}
+.operation-heading .waiter-bell span,.waiter-cart-bubble > span {position:absolute;inset:-.25rem -.25rem auto auto;min-width:1.35rem;padding:.12rem .3rem;border-radius:999px;background:var(--primary-light);color:var(--primary-ink);font-size:.72rem;font-weight:750;line-height:1.15;text-align:center;}
+.operation .waiter-cart-bubble {display:grid;place-items:center;position:fixed;z-index:6;inset:auto max(1.2rem,env(safe-area-inset-right)) max(1.2rem,env(safe-area-inset-bottom)) auto;width:3.65rem;height:3.65rem;padding:0;border-radius:50%;box-shadow:0 .5rem 1.7rem #0004;background:var(--primary);color:var(--on-primary);}
 .operation .waiter-cart-bubble:hover:not(:disabled) {background:var(--primary-hover);}
-.operation-sheet {position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,38rem);max-width:100%;max-height:min(80dvh,44rem);padding:0;border:1px solid var(--line);border-radius:1.25rem 1.25rem 0 0;background:var(--surface);color:var(--foreground);box-shadow:0 -1rem 4rem #17153f35;overflow:auto;overscroll-behavior:contain;}
-.operation-sheet::backdrop {background:#17153f66;}
+.operation-sheet {position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,38rem);max-width:100%;max-height:min(80dvh,44rem);padding:0;border:1px solid var(--line);border-radius:1.25rem 1.25rem 0 0;background:var(--surface);color:var(--foreground);box-shadow:0 -1rem 4rem #0003;overflow:auto;overscroll-behavior:contain;}
+.operation-sheet::backdrop {background:#0006;}
 .operation-sheet-heading {position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.75rem 1rem;background:var(--surface);border-bottom:1px solid var(--line);}
 .operation-sheet-heading h3 {margin:0;}
 .operation-sheet-content {padding:.9rem 1rem max(1rem,env(safe-area-inset-bottom));}

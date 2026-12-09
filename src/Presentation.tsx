@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Icon } from './Design';
+import { Icon, ThemeButton } from './Design';
+import { useTheme } from './useTheme';
 import type { IconName } from './Design';
 import CardFanCarousel from './components/ui/card-fan-carousel';
 import type { CardItem } from './components/ui/card-fan-carousel';
@@ -17,7 +18,7 @@ const gallery: CardItem[] = [
   {title:'Cardápio',icon:'menu',rows:['Buscar produto','Categorias','Adicionar ao carrinho']},
   {title:'Comanda',icon:'orders',rows:['Consumo','Pedidos','Pagamento']},
   {title:'Cozinha',icon:'board',rows:['Recebidos','Em preparo','Prontos']},
-  {title:'Balcão',icon:'check',rows:['Pedidos prontos','Confirmar retirada']},
+  {title:'Balcão',icon:'check',rows:['Pedidos prontos','Acompanhar entregas']},
   {title:'Caixa',icon:'chart',rows:['Fila de fechamento','Recebimentos','Comprovante']},
   {title:'Gestão',icon:'dashboard',rows:['Visão geral','Vendas diárias','Funcionários']},
 ].map(({title,icon,rows})=>({
@@ -28,6 +29,7 @@ const gallery: CardItem[] = [
 }));
 
 export default function Presentation() {
+  const {theme,toggleTheme}=useTheme();
   const [selected,setSelected]=useState(0);
   const active=stages[selected];
   useEffect(()=>{
@@ -38,7 +40,7 @@ export default function Presentation() {
     <a className="skip-link" href="#apresentacao">Pular para o conteúdo</a>
     <header className="presentation-header">
       <a className="presentation-brand" href="/apresentacao"><img src="/foodlive-mark.svg" alt="" width="36" height="36"/>FoodLive</a>
-      <nav aria-label="Apresentação"><a href="#fluxo">Como funciona</a><a className="presentation-login" href="/">Entrar</a></nav>
+      <nav aria-label="Apresentação"><a href="#fluxo">Como funciona</a><ThemeButton theme={theme} toggle={toggleTheme}/><a className="presentation-login" href="/">Entrar</a></nav>
     </header>
     <main id="apresentacao" tabIndex={-1}>
       <section className="presentation-hero" aria-labelledby="presentation-title">
