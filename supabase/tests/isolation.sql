@@ -1,0 +1,13 @@
+begin;
+insert into auth.users(id,email) values ('10000000-0000-0000-0000-000000000001','a@a.interno'),('10000000-0000-0000-0000-000000000002','b@b.interno');
+insert into public.restaurantes(id,nome,slug) values ('20000000-0000-0000-0000-000000000001','A','a'),('20000000-0000-0000-0000-000000000002','B','b');
+insert into public.usuarios(id,restaurante_id,nome,login,perfil) values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','A','a','GARCOM'),('10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000002','B','b','GERENTE');
+update public.usuarios set exigir_troca_senha=false where id in ('10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);
+do $$ begin if (select count(*) from public.restaurantes)<>1 or exists(select 1 from public.restaurantes where slug='b') then raise exception 'Falha isolamento'; end if; if (select count(*) from public.usuarios)<>1 then raise exception 'Falha usuários'; end if; begin update public.restaurantes set ativo=false where slug='b'; raise exception 'Escrita indevida'; exception when insufficient_privilege then null; end; end $$;
+reset role;
+update public.restaurantes set ativo=false where slug='a';
+set local role authenticated;
+do $$ begin if exists(select 1 from public.identidade()) or exists(select 1 from public.restaurantes) then raise exception 'Falha suspensão'; end if; end $$;
+rollback;

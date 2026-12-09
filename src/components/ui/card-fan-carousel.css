@@ -1,0 +1,86 @@
+.card-fan {
+  container-type: inline-size;
+  margin-top: 1rem;
+  min-width: 0;
+}
+
+.card-fan-stage {
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  min-height: clamp(9rem, 43cqw, 16rem);
+}
+
+.card-fan-card {
+  grid-area: 1 / 1;
+  width: clamp(4.25rem, 29cqw, 10rem);
+  transform: translate(var(--fan-x), var(--fan-y)) rotate(var(--fan-rotation)) scale(var(--fan-scale));
+  transition: transform 400ms cubic-bezier(.2, .75, .25, 1);
+}
+
+.card-fan-card[aria-hidden='true'] { pointer-events: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .card-fan-image { animation: card-fan-appear 420ms cubic-bezier(.2,.75,.25,1) both; }
+  @keyframes card-fan-appear {
+    from { opacity: 0; transform: translateY(.7rem) scale(.93); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+}
+
+.card-fan-image {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  background: #bcaef4;
+  border: 2px solid #f7f3ff;
+  border-radius: clamp(.55rem, 3cqw, 1rem);
+  box-shadow: 0 .45rem 1.2rem #2a1b5336;
+}
+
+.card-fan .card-fan-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  object-fit: cover;
+}
+
+.card-fan-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .75rem;
+  color: #47396c;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-fan-controls button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 1px solid #58468a55;
+  border-radius: 50%;
+  background: #ffffff63;
+  color: #30224f;
+}
+
+.card-fan-controls button:hover { background: #fff; }
+.card-fan-controls button:first-child svg { transform: rotate(180deg); }
+.card-fan-controls button:focus-visible, .card-fan-image:focus-visible { outline: 2px solid #504198; outline-offset: 3px; }
+
+.card-fan-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-fan-card { transition: none; }
+}

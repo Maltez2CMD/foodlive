@@ -1,0 +1,650 @@
+﻿import { useEffect, useRef, useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { Icon, Skeleton } from './Design';
+import { BottomSheet } from './BottomSheet';
+import { configurePush, pushKey } from './push';
+import { readLocal, writeLocal, updateLocal } from './offline';
+import './waiter.css';
+
+type Id = { id: string; restaurante_id: string; perfil: string };
+type Row = { id: string; nome: string };
+type Product = Row & { direto_na_conta?:boolean; categoria_id: string; setor_id: string; descricao: string; foto: string; preco: number; disponivel: boolean };
+type Group = Row & { produto_id: string; minimo: number; maximo: number; obrigatorio: boolean; ativo: boolean };
+type Option = Row & { grupo_id: string; preco: number; disponivel: boolean };
+type Line = { id: string; produto_id: string; preco: number; quantidade: number; observacoes: string; adicionais: {id: string; preco: number}[] };
+type Pending = { p_id: string; p_atendimento: string; p_itens: Line[]; erro?: string };
+type Item = Row & { direto_na_conta?:boolean; pedido_id: string; setor_id: string; quantidade: number; status: string; observacoes: string; criado_em: string; preco: number; pedido_item_adicionais: (Row & {preco:number})[]; movimentacoes_itens: {novo:string;motivo:string|null;criado_em:string;usuario_id:string}[]; entregas: { retirado_por: string } | null };
+type Order = { id: string; atendimento_id: string; garcom_id: string };
+type Service = { id: string; mesa_id: string; aberto_em:string; encerrado_em: string | null };
+type Notice = { id: string; tipo: string; lida_em: string | null; item_id: string; criado_em: string | null };
+type Snapshot = {
+  mesas: (Row & {ativo: boolean})[]; setores: (Row & {ativo: boolean})[]; categorias: (Row & {ativo: boolean})[];
+  produtos: Product[]; grupos_adicionais: Group[]; opcoes_adicionais: Option[];
+  atendimentos: Service[]; pedidos: Order[]; pedido_itens: Item[];
+  notificacoes: Notice[]; atendimentos_garcons: { atendimento_id: string; garcom_id: string }[];
+  usuarios: (Row & {ativo: boolean; perfil?: string})[];
+};
+const empty: Snapshot = { mesas: [], setores: [], categorias: [], produtos: [], grupos_adicionais: [], opcoes_adicionais: [], atendimentos: [], pedidos: [], pedido_itens: [], notificacoes: [], atendimentos_garcons: [], usuarios: [] };
+function orderId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2,'0')).join('');
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+}
+
+const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const statusLabel:Record<string,string>={NOVO:'Recebido',PREPARANDO:'Em preparo',PRONTO:'Pronto',ENTREGUE:'Entregue',CANCELADO:'Cancelado',RECUSADO:'Recusado'};
+const noticeLabel:Record<string,string>={NOVO:'Novo item',PRONTO:'Item pronto',RECUSADO:'Item recusado',ATRASO:'Item em atraso'};
+const noticeDate=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'});
+const activeStages=['NOVO','PREPARANDO','PRONTO'];
+const amount = (item:Item) => item.quantidade*(Number(item.preco)+item.pedido_item_adicionais.reduce((sum,extra)=>sum+Number(extra.preco),0));
+const lineAmount = (line:Line) => line.quantidade*(Number(line.preco)+line.adicionais.reduce((sum,extra)=>sum+Number(extra.preco),0));
+const terminal = (status: string) => ['ENTREGUE','CANCELADO','RECUSADO'].includes(status);
+const errorText = (error: unknown) => error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error);
+
+export default function Operation({db, actor, delay,initialView,kitchenMode=false,selectedTable,onOpenTable}: { db: SupabaseClient; actor: Id; delay: number; initialView?:string;kitchenMode?:boolean;selectedTable?:string;onOpenTable?:(id:string)=>void }) {
+  const { id, restaurante_id: rid, perfil } = actor;
+  const manager = ['PROPRIETARIO','GERENTE'].includes(perfil);
+  const waiterView = perfil==='GARCOM';
+  const waiter = manager || perfil === 'GARCOM';
+  const production = ['COZINHA','BAR'].includes(perfil);
+  const counter = manager || perfil === 'BALCAO';
+  const key = rid + '/' + id;
+  const [data, setData] = useState(empty);
+  const [view, setView] = useState(initialView??(waiter ? 'Mesas' : 'Fila'));
+  useEffect(()=>{if(initialView)setView(initialView);},[initialView]);
+  const [layout,setLayout]=useState<'list'|'board'>(production||kitchenMode?'board':'list');
+  const [orderSearch,setOrderSearch]=useState('');
+  const [statusFilter,setStatusFilter]=useState('');
+  const [onlyUnread,setOnlyUnread]=useState(false);
+  const [sheet,setSheet]=useState<'cart'|'notices'>();
+  const [mesaFilter,setMesaFilter]=useState('');
+  const [employeeFilter,setEmployeeFilter]=useState('');
+  const [period,setPeriod]=useState('');
+  const periodDays=useRef('');
+  periodDays.current=period;
+  const [loaded,setLoaded]=useState(false);
+  const [fullscreen,setFullscreen]=useState(false);
+  const screen=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    const change=()=>setFullscreen(document.fullscreenElement===screen.current);
+    document.addEventListener('fullscreenchange',change);
+    return ()=>document.removeEventListener('fullscreenchange',change);
+  },[]);
+  const [connected, setConnected] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [message, setMessage] = useState('');
+  const [service, setService] = useState('');
+  useEffect(()=>{
+    if(!selectedTable)return;
+    let current=true;
+    void db.rpc('abrir_atendimento',{p_mesa:selectedTable}).then(({data,error})=>{
+      if(!current)return;
+      if(error)setMessage(error.message);else setService(data);
+    });
+    return ()=>{current=false;};
+  },[selectedTable,db]);
+  const [cart, setCart] = useState<Line[]>([]);
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [restored, setRestored] = useState(false);
+  const [product, setProduct] = useState<Product>();
+  const [editingLine, setEditingLine] = useState<Line>();
+  const editorHeading = useRef<HTMLHeadingElement>(null);
+  const cartHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{if(product)editorHeading.current?.focus();},[product,editingLine]);
+  const [reviewing,setReviewing]=useState('');
+  const [filter, setFilter] = useState('');
+  const [category, setCategory] = useState('');
+  const [sector, setSector] = useState('');
+  const [historyMesa,setHistoryMesa]=useState('');
+  const [serverAvailable,setServerAvailable]=useState(false);
+  const [photos, setPhotos] = useState<Record<string,string>>({});
+  const [now, setNow] = useState(Date.now());
+  const [busy, setBusy] = useState(false);
+  const audio = useRef<AudioContext | null>(null);
+  const lastNotice = useRef<string | null | undefined>(undefined);
+  const syncing = useRef(false);
+  const refreshing = useRef(false);
+  const refreshQueued=useRef(false);
+  const loadedNotices = useRef(false);
+  const [sound, setSound] = useState(false);
+  const history = view === 'Histórico';
+  const unread = data.notificacoes.filter(n => !n.lida_em).length;
+  const visibleNotices=onlyUnread?data.notificacoes.filter(n=>!n.lida_em):data.notificacoes;
+
+  async function rpc(name: string, args: Record<string,unknown>) {
+    const {data: result,error} = await db.rpc(name,args);
+    if (error) {
+      if(error.code==='PGRST202'&&(name==='movimentar_item'||name==='movimentar_pedido')) throw new Error('Aplique as migrações de operação no Supabase para atualizar o pedido.');
+      throw error;
+    }
+    return result;
+  }
+
+  async function refresh() {
+    if (!navigator.onLine) return;
+    if (refreshing.current) {refreshQueued.current=true;return;}
+    refreshing.current = true;
+    try {
+      const tables=(Object.keys(empty) as (keyof Snapshot)[]).filter(table=>!['pedidos','atendimentos','pedido_itens'].includes(table)&&(table!=='notificacoes'||waiterView));
+      const itemColumns='*,pedido_item_adicionais(id,nome,preco),movimentacoes_itens(novo,motivo,criado_em,usuario_id),entregas(retirado_por)';
+      async function page<T>(request:(start:number,end:number)=>PromiseLike<{data:unknown;error:unknown}>) {
+        const result:T[]=[];
+        for(let start=0;;start+=250){
+          const {data:rows,error}=await request(start,start+249);
+          if(error) throw error;
+          const batch=(rows??[]) as T[];
+          result.push(...batch);
+          if(batch.length<250) return result;
+        }
+      }
+      async function byIds<T>(table:string,ids:string[]) {
+        const unique=[...new Set(ids)];
+        const result:T[]=[];
+        for(let index=0;index<unique.length;index+=80) {
+          const {data:rows,error}=await db.from(table).select('*').eq('restaurante_id',rid).in('id',unique.slice(index,index+80));
+          if(error)throw error;
+          result.push(...(rows as T[]));
+        }
+        return result;
+      }
+      const [pairs,active,recent,services]=await Promise.all([
+        Promise.all(tables.map(async table=>{
+          if(table==='usuarios'&&!manager)return [table,await rpc('equipe_operacional',{})];
+          if(table==='notificacoes'){
+            const {data:rows,error}=await db.from(table).select('*').eq('restaurante_id',rid).order('criado_em',{ascending:false}).limit(200);
+            if(error)throw error;
+            return [table,rows??[]];
+          }
+          return [table,await page((start,end)=>db.from(table).select('*').eq('restaurante_id',rid).order(table==='atendimentos_garcons'?'atendimento_id':'id').range(start,end))];
+        })),
+        page<Item>((start,end)=>db.from('pedido_itens').select(itemColumns).eq('restaurante_id',rid)
+          .in('status',['NOVO','PREPARANDO','PRONTO']).order('criado_em').order('id').range(start,end)),
+        (async()=>{
+          if(!manager||!periodDays.current){
+            const {data,error}=await db.from('pedido_itens').select(itemColumns).eq('restaurante_id',rid)
+              .in('status',['ENTREGUE','CANCELADO','RECUSADO']).order('criado_em',{ascending:false}).limit(200);
+            if(error)throw error;
+            return (data??[]) as unknown as Item[];
+          }
+          const since=new Date(Date.now()-Number(periodDays.current)*86400000).toISOString();
+          return page<Item>((start,end)=>db.from('pedido_itens').select(itemColumns).eq('restaurante_id',rid)
+            .in('status',['ENTREGUE','CANCELADO','RECUSADO']).gte('criado_em',since).order('id').range(start,end));
+        })(),
+        page<Service>((start,end)=>db.from('atendimentos').select('*').eq('restaurante_id',rid).is('encerrado_em',null).order('id').range(start,end)),
+      ]);
+
+      const settled:Item[]=[];
+      if(waiter&&services.length){
+        for(let index=0;index<services.length;index+=60){
+          const serviceIds=services.slice(index,index+60).map(a=>a.id);
+          settled.push(...await page<Item>((start,end)=>db.from('pedido_itens')
+            .select(itemColumns+',pedidos!inner(atendimento_id)').eq('restaurante_id',rid)
+            .in('pedidos.atendimento_id',serviceIds).in('status',['ENTREGUE','CANCELADO','RECUSADO'])
+            .order('id').range(start,end)));
+        }
+      }
+      const items=[...new Map([...active,...recent,...settled].map(item=>[item.id,item])).values()];
+      const orders=await byIds<Order>('pedidos',items.map(item=>item.pedido_id));
+      const activeIds=new Set(services.map(a=>a.id));
+      const closed=await byIds<Service>('atendimentos',orders.map(order=>order.atendimento_id).filter(aid=>!activeIds.has(aid)));
+      const snapshot={...Object.fromEntries(pairs),pedidos:orders,pedido_itens:items,atendimentos:[...services,...closed]} as Snapshot;
+      loadedNotices.current = true;
+      setServerAvailable(true);
+      setData(snapshot);
+      setLoaded(true);
+      if (waiter) {
+        const cache = {...empty, mesas: snapshot.mesas, categorias: snapshot.categorias, setores: snapshot.setores, produtos: snapshot.produtos, grupos_adicionais: snapshot.grupos_adicionais, opcoes_adicionais: snapshot.opcoes_adicionais, atendimentos: snapshot.atendimentos.filter(a => !a.encerrado_em)};
+        await writeLocal(key+'/cardapio',cache);
+      }
+    } catch(error) { setServerAvailable(false); throw error; }
+    finally {
+      refreshing.current=false;
+      if(refreshQueued.current){
+        refreshQueued.current=false;
+        void refresh().catch(error=>setMessage(errorText(error)));
+      }
+    }
+  }
+
+  async function run(work: () => Promise<void>) {
+    setBusy(true);
+    setMessage('');
+    try { await work(); } catch (error) { setMessage(errorText(error)); }
+    finally { setBusy(false); }
+  }
+
+  useEffect(() => {
+    if (!waiter) { setRestored(true); return; }
+    void Promise.all([readLocal<Snapshot>(key+'/cardapio'),readLocal<Pending[]>(key+'/fila')]).then(([cache,queue]) => {
+      if (cache) {setData(cache);setLoaded(true);}
+      setPending(queue ?? []);
+    }).catch(error => setMessage(errorText(error))).finally(() => setRestored(true));
+  },[key,waiter]);
+
+  useEffect(() => {
+    if (!restored) return;
+    const update = () => { void refresh().catch(error => setMessage(errorText(error))); };
+    const network = () => {
+      setOnline(navigator.onLine);
+      if (!navigator.onLine) {setConnected(false);setServerAvailable(false);}
+      else update();
+    };
+    let debounce: ReturnType<typeof setTimeout>;
+    const channel = db.channel('operacao-'+key);
+    for (const table of ['atendimentos','pedido_itens','entregas','mesas','produtos','categorias','setores','grupos_adicionais','opcoes_adicionais','usuarios_setores',...(waiterView?['notificacoes']:[])]) {
+      channel.on('postgres_changes',{event:'*',schema:'public',table,filter:'restaurante_id=eq.'+rid},() => {
+        clearTimeout(debounce);
+        debounce = setTimeout(update,200);
+      });
+    }
+    channel.subscribe(status => { setConnected(status==='SUBSCRIBED'); if (status==='SUBSCRIBED') update(); });
+    update();
+    const clock = setInterval(() => setNow(Date.now()),15000);
+    const poll = setInterval(update,30000);
+    window.addEventListener('online',network);
+    window.addEventListener('offline',network);
+    return () => {
+      clearInterval(clock); clearInterval(poll); clearTimeout(debounce);
+      window.removeEventListener('online',network); window.removeEventListener('offline',network);
+      void db.removeChannel(channel);
+    };
+  },[key,restored,waiterView]);
+
+  useEffect(() => {
+    if (!waiter || !online || !restored || syncing.current) return;
+    const next = pending.find(p => !p.erro);
+    if (!next) return;
+    syncing.current = true;
+    void (async () => {
+      let change: (queue: Pending[])=>Pending[];
+      try {
+        await rpc('enviar_pedido',{p_id:next.p_id,p_atendimento:next.p_atendimento,p_itens:next.p_itens});
+        change = queue => queue.filter(p => p.p_id !== next.p_id);
+      } catch (error) {
+        const msg = errorText(error);
+        if (!navigator.onLine || /fetch|network|timeout/i.test(msg)) {
+          setMessage('Pedido guardado neste aparelho. Aguardando conexão com o servidor.');
+          await new Promise(resolve => setTimeout(resolve,5000));
+          change = queue => [...queue];
+        } else {
+          change = queue => queue.map(p => p.p_id === next.p_id ? {...p,erro:msg} : p);
+        }
+      }
+      const updated = await updateLocal<Pending[]>(key+'/fila',queue=>change(queue??[]));
+      syncing.current = false;
+      setPending(updated);
+      if (updated.length < pending.length) {
+        setMessage('Pedido recebido pelo servidor.');
+        await refresh();
+      }
+    })().catch(error => { syncing.current = false; setMessage(errorText(error)); });
+  },[pending,online,restored,key,waiter]);
+
+  useEffect(() => {
+    if(!loadedNotices.current) return;
+    const newest = data.notificacoes[0]?.id ?? null;
+    if (newest && lastNotice.current !== undefined && lastNotice.current !== newest) {
+      navigator.vibrate?.(160);
+      const context = audio.current;
+      if (context?.state === 'running') {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.frequency.value = 660;
+        gain.gain.value = 0.13;
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start();
+        oscillator.stop(context.currentTime+0.22);
+      }
+    }
+    lastNotice.current = newest;
+  },[data.notificacoes]);
+
+  useEffect(() => {
+    if (!waiter || !online) return;
+    let current = true;
+    const products = data.produtos.filter(p => p.foto);
+    void Promise.all(products.map(async p => {
+      const {data: image} = await db.storage.from('cardapio').createSignedUrl(p.foto,3600);
+      return [p.id,image?.signedUrl ?? ''] as const;
+    })).then(urls => { if (current) setPhotos(Object.fromEntries(urls)); });
+    return () => { current = false; };
+  },[db,data.produtos,online,waiter]);
+
+  async function reviewOrder(order:Pending) {
+    if(cart.length || syncing.current) throw new Error('Conclua o carrinho atual antes de revisar outro pedido.');
+    const next = order.p_itens.flatMap(line=>{
+      const current = data.produtos.find(p=>p.id===line.produto_id&&p.disponivel&&data.categorias.some(c=>c.id===p.categoria_id&&c.ativo)&&data.setores.some(s=>s.id===p.setor_id&&s.ativo));
+      if(!current) return [];
+      return [{...line,id:orderId(),preco:current.preco,adicionais:line.adicionais.flatMap(add=>{
+        const option=data.opcoes_adicionais.find(o=>o.id===add.id&&o.disponivel&&data.grupos_adicionais.some(g=>g.id===o.grupo_id&&g.produto_id===current.id&&g.ativo));
+        return option?[{id:option.id,preco:option.preco}]:[];
+      })}];
+    });
+    if(!next.length) throw new Error('Nenhum dos produtos deste pedido continua disponível.');
+    setCart(next);
+    setService(data.atendimentos.some(a=>a.id===order.p_atendimento&&!a.encerrado_em)?order.p_atendimento:'');
+    setReviewing(order.p_id);
+    setMessage('Confira os produtos, preços e adicionais atualizados. Selecione uma mesa ativa para enviar novamente.');
+  }
+
+  async function queueOrder() {
+    if (!service || !cart.length || !restored || syncing.current) return;
+    const order = {p_id:orderId(),p_atendimento:service,p_itens:cart};
+    const updated = await updateLocal<Pending[]>(key+'/fila',queue=>[...(queue??[]).filter(p=>p.p_id!==reviewing),order]);
+    setPending(updated);
+    setCart([]);
+    setSheet(undefined);
+    setReviewing('');
+    setMessage('Pedido guardado neste aparelho. A confirmação do servidor aparecerá após a sincronização.');
+  }
+
+  const tableService = (mesa: string) => data.atendimentos.find(a => a.mesa_id === mesa && !a.encerrado_em);
+  const tableName = (atendimento?: string) => data.mesas.find(m => m.id === data.atendimentos.find(a => a.id === atendimento)?.mesa_id)?.nome ?? 'Mesa';
+  const kitchenDisplay=production||kitchenMode;
+  const ordersById=new Map(data.pedidos.map(order=>[order.id,order]));
+  const staffById=new Map(data.usuarios.map(user=>[user.id,user.nome]));
+  const items = data.pedido_itens.filter(i => {
+    if(perfil==='GARCOM'&&!data.pedidos.some(order=>order.id===i.pedido_id&&order.garcom_id===id))return false;
+    if(view==='Meus pedidos')return !terminal(i.status);
+    if (history) return terminal(i.status)&&(!historyMesa||data.atendimentos.some(a=>a.mesa_id===historyMesa&&a.id===data.pedidos.find(p=>p.id===i.pedido_id)?.atendimento_id));
+    if (view === 'Mesas') return data.pedidos.find(p => p.id === i.pedido_id)?.atendimento_id === service;
+    if (view === 'Balcão' || perfil === 'BALCAO') return i.status === 'PRONTO';
+    const order=ordersById.get(i.pedido_id);
+    if(mesaFilter&&!data.atendimentos.some(a=>a.id===order?.atendimento_id&&a.mesa_id===mesaFilter))return false;
+    if(employeeFilter&&order?.garcom_id!==employeeFilter)return false;
+    if(period&&Date.parse(i.criado_em)<now-Number(period)*86400000)return false;
+    const searchable=[i.pedido_id,i.nome,tableName(order?.atendimento_id),staffById.get(order?.garcom_id??'')].join(' ').toLocaleLowerCase('pt-BR');
+    return (statusFilter?i.status===statusFilter:!terminal(i.status)) && (!sector || i.setor_id===sector)
+      && searchable.includes(orderSearch.trim().toLocaleLowerCase('pt-BR'));
+  });
+  const tabTotal=(atendimento:string)=>data.pedido_itens
+    .filter(item=>ordersById.get(item.pedido_id)?.atendimento_id===atendimento&&!['CANCELADO','RECUSADO'].includes(item.status))
+    .reduce((sum,item)=>sum+amount(item),0);
+  const removeFromTab=(item:Item)=>void run(async()=>{
+    const motivo=window.prompt('Motivo para remover '+item.nome+' da conta:')?.trim();
+    if(!motivo)return;
+    await rpc('operar_item_comanda',{p_item:item.id,p_acao:'CANCELAR',p_texto:motivo});
+    setData(previous=>({...previous,pedido_itens:previous.pedido_itens.map(line=>line.id===item.id?{...line,status:'CANCELADO'}:line)}));
+    setMessage('Item removido da conta.');
+    await refresh();
+  });
+  const action = (item: string, actionName: string, reason?: string) => void run(async () => {
+    if(actionName==='CANCELADO')await rpc('operar_item_comanda',{p_item:item,p_acao:'CANCELAR',p_texto:reason});
+    else await rpc('movimentar_item',{p_item:item,p_acao:actionName,p_motivo:reason ?? null});
+    if(statusLabel[actionName]){
+      setData(previous=>({...previous,pedido_itens:previous.pedido_itens.map(line=>line.id===item?{...line,status:actionName}:line)}));
+      setMessage(actionName==='PREPARANDO'?'Preparo iniciado.':actionName==='PRONTO'?'Pedido marcado como pronto.':actionName==='ENTREGUE'?'Entrega confirmada.':'Status atualizado.');
+    }
+    await refresh();
+  });
+  const primaryViews=production||kitchenMode?[]:manager?(initialView==='Fila'?['Fila','Balcão','Histórico']:[]):waiter?['Mesas','Meus pedidos']:['Fila'];
+  const secondaryViews=perfil==='BALCAO'?['Histórico']:[];
+  const orderAction = (orderId: string, status: 'PREPARANDO'|'PRONTO'|'ENTREGUE') => void run(async () => {
+    await rpc('movimentar_pedido',{p_pedido:orderId,p_acao:status});
+    setData(previous=>({...previous,pedido_itens:previous.pedido_itens.map(line=>{
+      if(line.pedido_id!==orderId||terminal(line.status)||(status==='PREPARANDO'&&line.status!=='NOVO'))return line;
+      return {...line,status};
+    })}));
+    setMessage(status==='PREPARANDO'?'Pedido em preparo.':status==='PRONTO'?'Pedido pronto.':'Entrega confirmada.');
+    await refresh();
+  });
+  const cartCount = cart.reduce((total,line)=>total+line.quantidade,0);
+  const cartTotal = cart.reduce((total,line)=>total+lineAmount(line),0);
+  const openTables = data.mesas.filter(m=>tableService(m.id));
+  const freeTables = data.mesas.filter(m=>m.ativo&&!tableService(m.id));
+  const visibleProducts = data.produtos.filter(p=>p.disponivel&&data.setores.some(s=>s.id===p.setor_id&&s.ativo)&&data.categorias.some(c=>c.id===p.categoria_id&&c.ativo)&&(!category||p.categoria_id===category)&&p.nome.toLocaleLowerCase('pt-BR').includes(filter.trim().toLocaleLowerCase('pt-BR')));
+  function chooseProduct(item:Product,line?:Line){setSheet(undefined);setEditingLine(line);setProduct(item);}
+  function closeEditor(){setEditingLine(undefined);setProduct(undefined);}
+  function addSimpleProduct(item:Product){
+    if(data.grupos_adicionais.some(group=>group.ativo&&group.obrigatorio&&group.minimo>0&&group.produto_id===item.id)){
+      chooseProduct(item);return;
+    }
+    const draft:Line={id:orderId(),produto_id:item.id,preco:item.preco,quantidade:1,observacoes:'',adicionais:[]};
+    setCart(previous=>{
+      const match=previous.find(line=>line.produto_id===item.id&&Number(line.preco)===Number(item.preco)&&line.quantidade<99&&!line.observacoes&&!line.adicionais.length);
+      return match?previous.map(line=>line.id===match.id?{...line,quantidade:line.quantidade+1}:line):[...previous,draft];
+    });
+  }
+  function changeQuantity(lineId:string,change:number){
+    setCart(previous=>previous.map(line=>line.id===lineId?{...line,quantidade:Math.max(1,Math.min(99,line.quantidade+change))}:line));
+  }
+  function renderCart(inSheet:boolean){
+    return <div className={inSheet?'waiter-sheet-cart':'order-cart'}>
+      {!inSheet&&<h3 ref={cartHeading} tabIndex={-1}>Carrinho</h3>}
+      {!cart.length&&<p>Adicione produtos do cardápio para montar o pedido.</p>}
+      {inSheet&&message&&<p role="status" className="notice">{message}</p>}
+      {cart.map(line=>{
+        const item=data.produtos.find(p=>p.id===line.produto_id);
+        const name=item?.nome??'Produto indisponível';
+        const extras=line.adicionais.map(extra=>data.opcoes_adicionais.find(o=>o.id===extra.id)?.nome).filter(Boolean);
+        return <article key={line.id} className="cart-line"><div className="cart-line-title"><strong>{name}</strong><strong>{money.format(lineAmount(line))}</strong></div>
+          {extras.length>0&&<small>{extras.join(', ')}</small>}{line.observacoes&&<small>Obs. {line.observacoes}</small>}
+          <div className="quantity-actions"><button type="button" className="ghost" aria-label={`Diminuir quantidade de ${name}`} disabled={busy||line.quantidade<=1||editingLine?.id===line.id} onClick={()=>changeQuantity(line.id,-1)}>−</button>
+            <span>{line.quantidade}</span><button type="button" className="ghost" aria-label={`Aumentar quantidade de ${name}`} disabled={busy||line.quantidade>=99||editingLine?.id===line.id} onClick={()=>changeQuantity(line.id,1)}>+</button>
+            {item&&<button type="button" className="text-button" disabled={busy||!!product} aria-label={`Editar ${name}`} onClick={()=>chooseProduct(item,line)}>Editar</button>}
+            <button type="button" className="text-button" disabled={busy} aria-label={`Remover ${name}`} onClick={()=>{if(editingLine?.id===line.id)closeEditor();setCart(previous=>previous.filter(x=>x.id!==line.id));}}>Remover</button>
+          </div></article>;
+      })}
+      <div className="cart-line-title cart-total" aria-live="polite"><span>{cartCount} {cartCount===1?'item':'itens'}</span><strong>{money.format(cartTotal)}</strong></div>
+      <button type="button" className="cart-send" disabled={!cartCount||!!product||busy||!restored||syncing.current} onClick={()=>void run(queueOrder)}>{online?'Enviar pedido':'Guardar pedido offline'}</button>
+    </div>;
+  }
+  function renderTable(m:Snapshot['mesas'][number]){
+    const active=tableService(m.id);
+    return <button type="button" key={m.id} className={active?'':'ghost'} disabled={busy||(!online&&!active)} onClick={()=>void run(async()=>{
+      setService(online&&m.ativo?await rpc('abrir_atendimento',{p_mesa:m.id}):active?.id??'');
+      await refresh();
+    })}><Icon name="tables"/><strong>{m.nome}</strong><small>{active?'Aberta':'Livre'}</small>
+      {active&&<span>{Math.max(0,Math.floor((now-Date.parse(active.aberto_em))/60000))} min</span>}
+      {active&&manager&&<span>{money.format(tabTotal(active.id))}</span>}
+    </button>;
+  }
+  function renderTicket(item:Item){
+        const order=ordersById.get(item.pedido_id);
+        const minutes=Math.max(0,Math.floor((now-Date.parse(item.criado_em))/60000));
+        const late=minutes>=delay&&['NOVO','PREPARANDO'].includes(item.status);
+        const staff=data.atendimentos_garcons.filter(a=>a.atendimento_id===order?.atendimento_id);
+        const orderItems=data.pedido_itens.filter(line=>line.pedido_id===item.pedido_id);
+        const pendingItems=orderItems.filter(line=>!terminal(line.status));
+        const orderTotal=orderItems.filter(line=>!['CANCELADO','RECUSADO'].includes(line.status)).reduce((sum,line)=>sum+amount(line),0);
+        const firstForOrder=items.find(line=>line.pedido_id===item.pedido_id&&!terminal(line.status))?.id===item.id;
+        const canDeliver=manager||perfil==='GARCOM'&&order?.garcom_id===id;
+        return <article key={item.id} className={'item-ticket order-ticket'+(late?' late':'')}>
+          <small>{onOpenTable&&order?.atendimento_id?<button className='text-button ticket-table-link' onClick={()=>{const mesa=data.atendimentos.find(a=>a.id===order.atendimento_id)?.mesa_id;if(mesa)onOpenTable(mesa);}}>{tableName(order.atendimento_id)}</button>:tableName(order?.atendimento_id)} · Pedido {item.pedido_id.slice(0,8)} · {data.setores.find(s=>s.id===item.setor_id)?.nome}</small>
+          <strong>{item.quantidade} × {item.nome}</strong><span>{staffById.get(order?.garcom_id??'')}</span>
+          <span>{item.pedido_item_adicionais.map(a=>a.nome).join(', ')}</span>
+          {item.observacoes&&<p>{item.observacoes}</p>}{history&&<details><summary>Movimentações</summary>{[...item.movimentacoes_itens].sort((a,b)=>Date.parse(a.criado_em)-Date.parse(b.criado_em)).map((event,index)=><p key={event.criado_em+'-'+index}>{event.novo} · {new Date(event.criado_em).toLocaleString('pt-BR')} · {data.usuarios.find(u=>u.id===event.usuario_id)?.nome??event.usuario_id.slice(0,8)}{event.motivo&&' · '+event.motivo}</p>)}</details>}
+          <div className="ticket-meta"><span className="order-tag" data-order-status={item.status}>{item.direto_na_conta&&item.status==='ENTREGUE'?'Na conta':statusLabel[item.status]??item.status}</span>
+            {!terminal(item.status)&&<span className={late?'order-late':''}><Icon name="clock" size={14}/>{minutes} min{late?' · Atrasado':''}</span>}
+            {!production&&<strong>{money.format(amount(item))}</strong>}
+          </div>
+          {!production&&firstForOrder&&orderItems.length>1&&<small>Total do pedido: {money.format(orderTotal)}</small>}
+          {!history&&online&&!production&&<div className="operation-actions">
+            {manager&&item.status==='NOVO'&&<button disabled={busy} onClick={()=>action(item.id,'PREPARANDO')}> {pendingItems.length===1?'Em preparo':'Preparar item'}</button>}
+            {manager&&['NOVO','PREPARANDO'].includes(item.status)&&<button disabled={busy} onClick={()=>action(item.id,'PRONTO')}>{pendingItems.length===1?'Pedido pronto':'Item pronto'}</button>}
+            {manager&&['NOVO','PREPARANDO'].includes(item.status)&&<form onSubmit={e=>{e.preventDefault();action(item.id,'RECUSADO',String(new FormData(e.currentTarget).get('motivo')));}}><input name="motivo" aria-label="Motivo da recusa" placeholder="Motivo da recusa" maxLength={500} required/><button className="ghost" disabled={busy}>Recusar</button></form>}
+            {manager&&view==='Mesas'&&item.direto_na_conta&&item.status==='ENTREGUE'&&<button className='ghost' disabled={busy} onClick={()=>removeFromTab(item)}>Remover da conta</button>}
+            {manager&&['NOVO','PREPARANDO'].includes(item.status)&&<button className="ghost" disabled={busy} onClick={()=>{const motivo=window.prompt('Motivo do cancelamento:')?.trim();if(motivo)action(item.id,'CANCELADO',motivo);}}>Cancelar item</button>}
+            {counter&&item.status==='PRONTO'&&!item.entregas?.retirado_por&&<form onSubmit={e=>{e.preventDefault();action(item.id,'RETIRADA',String(new FormData(e.currentTarget).get('atendente')));}}>
+              <select name="atendente" aria-label="Atendente que retirou" required defaultValue={order?.garcom_id??''}><option value="">Selecione o atendente</option>{staff.map(s=><option key={s.garcom_id} value={s.garcom_id}>{data.usuarios.find(u=>u.id===s.garcom_id)?.nome??s.garcom_id.slice(0,8)}</option>)}</select><button disabled={busy}>Confirmar retirada</button>
+            </form>}
+            {item.status==='PRONTO'&&item.entregas?.retirado_por&&<span>Retirada confirmada</span>}
+            {canDeliver&&item.status==='PRONTO'&&<button disabled={busy} onClick={()=>action(item.id,'ENTREGUE')}>{pendingItems.length===1?'Pedido entregue':'Entregar item'}</button>}
+            {firstForOrder&&manager&&pendingItems.filter(line=>line.status==='NOVO').length>1&&
+              <button disabled={busy} onClick={()=>orderAction(item.pedido_id,'PREPARANDO')}>Pedido em preparo</button>}
+            {firstForOrder&&manager&&pendingItems.filter(line=>['NOVO','PREPARANDO'].includes(line.status)).length>1&&
+              <button disabled={busy} onClick={()=>orderAction(item.pedido_id,'PRONTO')}>Pedido pronto</button>}
+            {firstForOrder&&canDeliver&&pendingItems.length>1&&pendingItems.every(line=>line.status==='PRONTO')&&
+              <button disabled={busy} onClick={()=>orderAction(item.pedido_id,'ENTREGUE')}>Pedido entregue</button>}
+          </div>}
+        </article>;
+  }
+  return <section ref={screen} className={'operation'+(kitchenDisplay?' production-screen':'')+(initialView==='Mesas'?' tables-screen':initialView==='Fila'?' orders-screen':'')}>
+    <div className="operation-heading"><h2>{perfil==='COZINHA'?'Produção · Cozinha':perfil==='BAR'?'Produção · Bar':kitchenMode?'Painel de produção':perfil==='BALCAO'?'Balcão de entregas':initialView==='Fila'?'Pedidos':view}</h2><span className="connection-badge" data-online={connected&&online} role="status">{!online ? 'Sem internet' : !serverAvailable ? 'Aguardando servidor' : connected ? 'Tempo real conectado' : 'Reconectando tempo real'}</span>
+      {waiterView&&<button type="button" className="icon-button waiter-bell" aria-haspopup="dialog" aria-label={unread?`Notificações, ${unread} não lidas`:'Notificações'} onClick={()=>{setMessage('');setSheet('notices');}}><Icon name="bell" size={21}/>{unread>0&&<span aria-hidden="true">{unread>99?'99+':unread}</span>}</button>}
+      {(production||kitchenMode)&&document.fullscreenEnabled&&<button className='ghost' onClick={()=>void run(async()=>{if(fullscreen)await document.exitFullscreen();else await screen.current?.requestFullscreen();})}><Icon name='expand'/>{fullscreen?'Sair da tela cheia':'Tela cheia'}</button>}</div>
+    {primaryViews.length>0&&<nav className={'task-nav'+(perfil==='GARCOM'?' waiter-nav':'')} aria-label="Operação">
+      {primaryViews.map(tab=><button key={tab} aria-pressed={view===tab} className={view===tab?'':'ghost'} onClick={()=>setView(tab)}>
+        {perfil==='GARCOM'&&<Icon name={tab==='Mesas'?'tables':'orders'}/>} {tab==='Fila'&&perfil==='BALCAO'?'Entregas':tab}{tab==='Notificações'&&unread>0&&' ('+unread+')'}
+      </button>)}
+      {secondaryViews.length>0&&<details className="operation-more">
+        <summary>{secondaryViews.includes(view)?view:'Mais opções'}</summary>
+        <div>{secondaryViews.map(tab=><button key={tab} aria-pressed={view===tab} className="ghost" onClick={e=>{
+          e.currentTarget.closest('details')?.removeAttribute('open');
+          setView(tab);
+        }}>{tab}</button>)}</div>
+      </details>}
+    </nav>}
+    {production&&<p className="display-only-label">Somente visualização</p>}{message&&!sheet&&<p role="status" className="notice">{message}</p>}
+    {!loaded&&online&&!message?<Skeleton label='Carregando operação…'/>:(!online||!serverAvailable) && !waiter ? <p>Aguardando conexão com o servidor para operar este painel.</p> : <>
+      {view==='Indicadores' && <div className="table-map">
+        {[
+          ['Mesas livres',data.mesas.filter(m=>m.ativo&&!tableService(m.id)).length],
+          ['Mesas ocupadas',data.atendimentos.filter(a=>!a.encerrado_em).length],
+          ['Pedidos ativos',new Set(data.pedido_itens.filter(i=>!terminal(i.status)).map(i=>i.pedido_id)).size],
+          ['Itens em preparo',data.pedido_itens.filter(i=>i.status==='PREPARANDO').length],
+          ['Itens prontos',data.pedido_itens.filter(i=>i.status==='PRONTO').length],
+          ['Itens atrasados',data.pedido_itens.filter(i=>['NOVO','PREPARANDO'].includes(i.status)&&now-Date.parse(i.criado_em)>=delay*60000).length],
+          ['Funcionários ativos',data.usuarios.filter(u=>u.ativo&&u.perfil&&u.perfil!=='PROPRIETARIO').length],
+        ].map(([label,value])=><article key={label}><strong>{value}</strong> {label}</article>)}
+      </div>}
+      {waiterView&&sheet==='notices'&&<BottomSheet title="Notificações" onClose={()=>setSheet(undefined)}><div className="notification-center">
+        {message&&<p className="notice" role="status">{message}</p>}
+        <div className="notification-toolbar"><p role="status">{unread===0?'Tudo lido':`${unread} ${unread===1?'aviso não lido':'avisos não lidos'}`}</p>
+          <div className="operation-actions" role="group" aria-label="Filtrar notificações"><button type="button" className="ghost" aria-pressed={!onlyUnread} onClick={()=>setOnlyUnread(false)}>Todas</button><button type="button" className="ghost" aria-pressed={onlyUnread} onClick={()=>setOnlyUnread(true)}>Não lidas</button></div>
+          <details><summary>Avisos neste aparelho</summary><div className="operation-actions"><button type="button" className="ghost" disabled={sound} onClick={()=>void run(async()=>{audio.current??=new AudioContext();await audio.current.resume();setSound(true);})}>{sound?'Som ativado':'Ativar som'}</button>{pushKey&&<><button type="button" disabled={busy||!online} onClick={()=>void run(async()=>{await configurePush(db,true);setMessage('Notificações deste aparelho ativadas.');})}>Ativar notificações push</button><button type="button" className="ghost" disabled={busy||!online} onClick={()=>void run(async()=>{await configurePush(db,false);setMessage('Notificações deste aparelho desativadas.');})}>Desativar push</button></>}</div></details>
+        </div>
+        {!visibleNotices.length?<p className="admin-empty">{onlyUnread?'Nenhuma notificação por ler.':'Os avisos da operação aparecerão aqui.'}</p>:<ul className="notification-list">
+          {visibleNotices.map(n=>{
+            const item=data.pedido_itens.find(i=>i.id===n.item_id);
+            return <li key={n.id} data-unread={!n.lida_em}>
+              <div><strong>{noticeLabel[n.tipo]??n.tipo}{item&&` · ${item.nome}`}</strong><div className="notification-meta"><span>{n.lida_em?'Lida':'Não lida'}</span>{n.criado_em&&<time dateTime={n.criado_em}>{noticeDate.format(new Date(n.criado_em))}</time>}</div></div>
+              {!n.lida_em&&<button type="button" className="ghost" disabled={busy||!online} onClick={()=>void run(async()=>{await rpc('ler_notificacao',{p_id:n.id});await refresh();})}>Marcar como lida</button>}
+            </li>;
+          })}
+        </ul>}
+      </div></BottomSheet>}
+      {waiter && view==='Mesas' && <>
+        {!service&&!selectedTable&&(waiterView?<div className="waiter-tables">
+          <div className="waiter-table-group"><h3>Mesas abertas <span>{openTables.length}</span></h3>
+            {openTables.length?<div className="table-map">{openTables.map(renderTable)}</div>:<p>Nenhuma mesa aberta.</p>}
+          </div>
+          <div className="waiter-table-group"><h3>Mesas livres <span>{freeTables.length}</span></h3>
+            {freeTables.length?<div className="table-map">{freeTables.map(renderTable)}</div>:<p>Nenhuma mesa livre.</p>}
+          </div>
+        </div>:<><div className="tables-summary"><span><strong>{freeTables.length}</strong> livres</span><span><strong>{openTables.length}</strong> abertas</span></div><div className="table-map">{data.mesas.filter(m=>m.ativo||tableService(m.id)).map(renderTable)}</div></>)}
+        {reviewing&&<button className='ghost' onClick={()=>{setCart([]);setReviewing('');}}>Cancelar revisão</button>}
+        {service&&<>
+        <div className="active-table">
+          <button className="text-button" disabled={busy||cartCount>0} onClick={()=>{setService('');closeEditor();setFilter('');setCategory('');}}>← Mesas</button>
+          <h3>{tableName(service)}</h3>{manager&&<span className="order-tag">{money.format(tabTotal(service))} na conta</span>}
+          {manager&&cartCount>0&&<button type="button" className="text-button" onClick={()=>cartHeading.current?.focus()}>Ver carrinho · {cartCount}</button>}
+        </div>
+        <div className={waiterView?'waiter-order':''}><div className="waiter-catalog">
+        <div className="operation-actions waiter-search">
+          <input aria-label="Buscar produto" placeholder="Buscar produto" value={filter} onChange={e=>setFilter(e.target.value)}/>
+          <select aria-label="Categoria" value={category} onChange={e=>setCategory(e.target.value)}>
+            <option value="">Todas as categorias</option>{data.categorias.filter(c=>c.ativo).map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}
+          </select>
+        </div>
+        {product&&<form key={editingLine?.id??product.id} className="operation-editor" onSubmit={e=>{
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          const groups = data.grupos_adicionais.filter(g=>g.produto_id===product.id&&g.ativo);
+          const selected = data.opcoes_adicionais.filter(o=>o.disponivel&&f.getAll('opcao').includes(o.id)&&groups.some(g=>g.id===o.grupo_id));
+          for (const group of groups) {
+            const count = selected.filter(o=>o.grupo_id===group.id).length;
+            if (count>group.maximo || ((count>0||group.obrigatorio)&&count<group.minimo)) {
+              setMessage('Confira as escolhas de '+group.nome+'.'); return;
+            }
+          }
+          const line:Line={id:editingLine?.id??orderId(),produto_id:product.id,preco:product.preco,quantidade:Number(f.get('quantidade')),observacoes:String(f.get('observacoes')).trim(),adicionais:selected.map(o=>({id:o.id,preco:o.preco}))};
+          setCart(previous=>editingLine?previous.map(item=>item.id===line.id?line:item):[...previous,line]);
+          closeEditor();
+          setMessage('');
+        }}>
+          <h3 ref={editorHeading} tabIndex={-1}>{product.nome}</h3>{product.descricao&&<p>{product.descricao}</p>}
+          {data.grupos_adicionais.filter(g=>g.produto_id===product.id&&g.ativo).map(g=><fieldset key={g.id}><legend>{g.nome} · {g.obrigatorio?'Obrigatório':'Opcional'} · {g.minimo} a {g.maximo}</legend>
+            {data.opcoes_adicionais.filter(o=>o.grupo_id===g.id&&o.disponivel).map(o=><label key={o.id}><input type="checkbox" name="opcao" value={o.id} defaultChecked={editingLine?.adicionais.some(a=>a.id===o.id)}/>{o.nome} · {money.format(o.preco)}</label>)}</fieldset>)}
+          <label>Quantidade<input name="quantidade" type="number" min="1" max="99" defaultValue={editingLine?.quantidade??1} required/></label>
+          <label>Observações<input name="observacoes" maxLength={500} defaultValue={editingLine?.observacoes}/></label>
+          <div className="operation-actions"><button>{editingLine?'Salvar item':'Adicionar ao carrinho'}</button><button className="ghost" type="button" onClick={closeEditor}>Cancelar</button></div>
+        </form>}
+        {!visibleProducts.length&&<p>Nenhum produto disponível para esta busca.</p>}
+        <div className={waiterView?'waiter-products':'table-map'}>{visibleProducts.map(p=>waiterView?<article className="waiter-product" key={p.id}>
+          {online&&photos[p.id]&&<img src={photos[p.id]} alt="" loading="lazy"/>}
+          <div><strong>{p.nome}</strong><span>{money.format(p.preco)}</span>{p.direto_na_conta&&<small>Direto na conta</small>}</div>
+          <div className="waiter-product-actions"><button type="button" className="text-button" disabled={busy||!!product} onClick={()=>chooseProduct(p)}>Personalizar</button><button type="button" disabled={busy||!!product} aria-label={`Adicionar ${p.nome}`} onClick={()=>addSimpleProduct(p)}>+</button></div>
+        </article>:<button key={p.id} className="ghost product-tile" onClick={()=>chooseProduct(p)}>
+          {online&&photos[p.id]&&<img src={photos[p.id]} alt="" loading="lazy"/>}<strong>{p.nome}</strong><span>{money.format(p.preco)}</span>{p.direto_na_conta&&<small>Direto na conta</small>}
+        </button>)}</div></div>
+        {cart.length>0&&!waiterView&&renderCart(false)}</div>
+        {waiterView&&cartCount>0&&<button type="button" className="waiter-cart-bubble" aria-haspopup="dialog" aria-label={`Abrir carrinho de ${tableName(service)}, ${cartCount} itens, ${money.format(cartTotal)}`} disabled={!!product} onClick={()=>{setMessage('');setSheet('cart');}}><Icon name="cart" size={24}/><span aria-hidden="true">{cartCount}</span></button>}
+        {waiterView&&sheet==='cart'&&<BottomSheet title={`Carrinho · ${tableName(service)}`} onClose={()=>setSheet(undefined)}>{renderCart(true)}</BottomSheet>}
+        {!manager&&<button className="ghost" disabled={busy||!online||cartCount>0||pending.some(p=>p.p_atendimento===service)} onClick={()=>void run(async()=>{
+          await rpc('operar_comanda',{p_comanda:service,p_acao:'SOLICITAR'});
+          setMessage('Fechamento solicitado ao caixa.');await refresh();
+        })}>Solicitar fechamento</button>}
+        {manager&&!selectedTable&&<button className="ghost" disabled={busy||!online||cart.length>0||pending.some(p=>p.p_atendimento===service)} onClick={()=>void run(async()=>{await rpc('encerrar_atendimento',{p_atendimento:service});setService('');await refresh();})}>Encerrar mesa</button>}</>}
+        {pending.length>0&&<div><h3>Pedidos locais pendentes</h3>{pending.filter(p=>p.p_id!==reviewing).map(p=><article key={p.p_id}><div>{tableName(p.p_atendimento)} · {p.p_itens.length} item(ns)<p>{p.erro ?? 'Aguardando confirmação do servidor'}</p></div>
+          {p.erro&&<div className="operation-actions"><button disabled={busy||syncing.current} onClick={()=>void run(async()=>{
+            setPending(await updateLocal<Pending[]>(key+'/fila',queue=>(queue??[]).map(x=>x.p_id===p.p_id?{...x,erro:undefined}:x)));
+          })}>Tentar novamente</button>{/Preço atualizado|indisponível|encerrado|Confira as escolhas/.test(p.erro)&&<button className='ghost' disabled={busy||!online||syncing.current} onClick={()=>void run(()=>reviewOrder(p))}>Revisar pedido</button>}<button className="ghost" disabled={busy||syncing.current} onClick={()=>void run(async()=>{
+            setPending(await updateLocal<Pending[]>(key+'/fila',queue=>(queue??[]).filter(x=>x.p_id!==p.p_id)));
+          })}>Descartar</button></div>}</article>)}</div>}
+      </>}
+      {view==='Fila'&&perfil!=='BALCAO'&&<div className='orders-toolbar'><label>Setor<select value={sector} onChange={e=>setSector(e.target.value)}><option value="">Todos os setores autorizados</option>{data.setores.filter(s=>!production||data.pedido_itens.some(i=>i.setor_id===s.id)).map(s=><option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
+        {manager&&<><label>Buscar pedidos<input type="search" placeholder="Mesa, pedido ou produto" value={orderSearch} onChange={e=>setOrderSearch(e.target.value)}/></label>
+        <label>Status<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="">Em andamento</option>{Object.entries(statusLabel).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+        <label>Período<select value={period} onChange={e=>{periodDays.current=e.target.value;setPeriod(e.target.value);void refresh().catch(error=>setMessage(errorText(error)));}}>
+          <option value="">Fila atual e histórico recente</option><option value="1">Últimas 24 horas</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option>
+        </select></label>
+        <label>Mesa<select value={mesaFilter} onChange={e=>setMesaFilter(e.target.value)}><option value="">Todas</option>{data.mesas.map(mesa=><option key={mesa.id} value={mesa.id}>{mesa.nome}</option>)}</select></label>
+        <label>Funcionário<select value={employeeFilter} onChange={e=>setEmployeeFilter(e.target.value)}><option value="">Todos</option>{data.usuarios.filter(user=>data.pedidos.some(order=>order.garcom_id===user.id)).map(user=><option key={user.id} value={user.id}>{user.nome}</option>)}</select></label>
+        <div className="view-toggle" aria-label="Visualização">
+          <button title="Lista" aria-label="Lista" aria-pressed={layout==='list'} className="ghost icon-button" onClick={()=>setLayout('list')}><Icon name="list"/></button>
+          <button title="Kanban" aria-label="Kanban" aria-pressed={layout==='board'} className="ghost icon-button" onClick={()=>setLayout('board')}><Icon name="board"/></button>
+        </div></>}
+      </div>}
+      {history&&<label>Mesa<select value={historyMesa} onChange={e=>setHistoryMesa(e.target.value)}><option value=''>Todas as mesas</option>{data.mesas.map(m=><option key={m.id} value={m.id}>{m.nome}</option>)}</select></label>}
+      {(view==='Meus pedidos'||view==='Fila'&&layout==='list'||view==='Histórico')&&items.length===0&&<p className='admin-empty'>Nenhum pedido nesta visualização.</p>}
+      {(view==='Mesas'?!!service:['Fila','Balcão','Histórico','Meus pedidos'].includes(view))&&(
+        view==='Fila'&&(kitchenMode||layout==='board')&&!statusFilter
+          ? <div className="order-board">{activeStages.map(stage=>{
+            const cards=items.filter(item=>item.status===stage);
+            return <section className="order-column" key={stage}><h3>{statusLabel[stage]} <span>{cards.length}</span></h3>
+              {cards.length?cards.map(renderTicket):<p className="admin-empty">Sem itens nesta etapa.</p>}
+            </section>;
+          })}</div>
+          : <div className={'item-grid'+(view==='Fila'?' order-list':'')}>{items.map(renderTicket)}</div>
+      )}
+
+    </>}
+  </section>;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

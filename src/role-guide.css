@@ -1,0 +1,9 @@
+.role-guide {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem 1rem;padding:.65rem 0;margin-block:0 .9rem;border-bottom:1px solid var(--line)}
+.role-guide-identity {display:flex;align-items:baseline;gap:.5rem;margin-inline-end:auto}
+.role-guide-label {color:var(--muted);font-size:.82rem}
+.role-guide-identity strong {color:var(--primary-ink);font-weight:650}
+.role-guide-tips {flex:0 1 auto;padding:0}
+.role-guide-tips[open] {flex:1 0 100%;}
+.role-guide-tips summary {cursor:pointer;min-height:44px;line-height:44px;padding-inline:.55rem;color:var(--primary-ink);font-weight:650}
+.role-guide-tips ul {margin:0 0 .65rem;padding-inline-start:1.65rem;color:var(--muted)}
+.role-guide-tips li+li {margin-top:.3rem}

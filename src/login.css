@@ -1,0 +1,62 @@
+.private-login.private-login-gallery {
+  --login-accent: #998eff;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid #d5cde9;
+  border-radius: 1.25rem;
+  box-shadow: 0 .5rem 2rem #251e3b15;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.private-login-gallery .private-login-hero {
+  padding: clamp(1.1rem, 4vw, 3rem);
+  background: radial-gradient(ellipse at 15% 8%, #f6f0ff, transparent 64%), #ddd0ff;
+  color: #241d31;
+}
+
+.private-login-gallery .login-brand { font-weight: 550; }
+.private-login-gallery .login-brand img { width: 2.25rem; height: 2.25rem; }
+
+.private-login-gallery .private-login-hero h1 {
+  max-width: 16ch;
+  margin: clamp(.75rem, 2vw, 1.5rem) 0 .4rem;
+  font-size: clamp(1.85rem, 4.2vw, 3.65rem);
+  font-weight: 500;
+  letter-spacing: -.055em;
+  line-height: 1.02;
+}
+
+.private-login-gallery .private-login-hero p {
+  color: #4c405f;
+  font-size: .95rem;
+  font-weight: 400;
+  letter-spacing: -.01em;
+}
+
+.private-login-gallery .private-login-card {
+  --surface: #302a35;
+  --text: #fbf8ff;
+  --muted: #cfc5d7;
+  --line: #797083;
+  --primary: var(--login-accent);
+  --primary-ink: #ccc3ff;
+  background: #221d26;
+  color: #fbf8ff;
+  color-scheme: dark;
+}
+
+.private-login-gallery .login-heading h2 { font-weight: 500; }
+.private-login-gallery .private-login-card > p { color: var(--muted); }
+.private-login-gallery .private-login-card :is(input, label) { color: #fbf8ff; }
+.private-login-gallery .private-login-card input { border-radius: .9rem; }
+.private-login-gallery .private-login-card .text-button { color: #d5ceff; }
+.private-login-gallery .private-login-card form > button:last-child {
+  border-radius: 100vmax;
+  background: var(--login-accent);
+  color: #1d1534;
+}
+.private-login-gallery .private-login-card form > button:last-child:hover { background: #b4aaff; }
+.private-login-gallery .private-login-card :is(input, button):focus-visible { outline: 2px solid #c8bfff; outline-offset: 3px; }
+
+@media (min-width: 48rem) {
+  .private-login.private-login-gallery { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+}

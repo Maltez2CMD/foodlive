@@ -1,0 +1,51 @@
+FoodLive para Windows
+
+1. Confira AMBIENTE.txt. O pacote de homologação é para testes.
+2. Extraia todo o ZIP para uma pasta no computador do caixa.
+3. Abra FoodLive.exe. O caixa pode usar http://127.0.0.1:4180/ neste PC.
+4. Mantenha a janela do FoodLive aberta durante a operação.
+
+Celulares na rede do cliente
+
+Se o FoodLive estiver publicado em HTTPS, os celulares podem abrir o link da
+equipe publicado. Os pedidos sincronizam pelo Supabase, inclusive se o caixa
+usar o pacote portátil. Para servir o aplicativo pelo próprio PC do caixa:
+
+1. Reserve o IPv4 privado do PC no roteador. Conecte os celulares ao mesmo
+   Wi-Fi de operação e permita comunicação entre os dispositivos dessa rede.
+2. Configure um nome DNS que resolva para esse IPv4 na rede local e providencie
+   um certificado HTTPS PFX para esse nome, confiável nos celulares da equipe.
+3. No Firewall do Windows, autorize TCP 4443 de entrada para FoodLive.exe,
+   somente no perfil Privado e com origem restrita à sub-rede de operação.
+   Não encaminhe essa porta na internet.
+4. Com o FoodLive fechado, abra o PowerShell na pasta do pacote. Exemplo:
+
+   .\Iniciar-RedeLocal.ps1 -IpCaixa 192.168.1.20 -NomeDns caixa.cliente.exemplo.com -CertificadoPfx 'C:\certificados\caixa.pfx' -Restaurante loja-centro
+
+   Se preferir executar o programa diretamente:
+
+   .\FoodLive.exe --lan --ip 192.168.1.20 --host caixa.cliente.exemplo.com --pfx 'C:\certificados\caixa.pfx' --restaurante loja-centro
+
+5. Digite a senha do PFX no terminal. Use o endereço HTTPS que o programa exibe:
+   https://caixa.cliente.exemplo.com:4443/r/loja-centro
+6. O Super-admin cria o restaurante e seu proprietário, e pode montar o link
+   da equipe em Instalação de clientes. Crie usuários Garçom, Caixa e Cozinha
+   na área Funcionários do restaurante. Cada usuário entra pelo mesmo link.
+
+O login e a sincronização com o caixa usam o Supabase e requerem internet.
+Em queda de internet, pedidos elegíveis que o garçom já preparava ficam na
+fila local do aparelho e serão sincronizados ao reconectar.
+
+Impressora térmica
+
+1. Conecte a térmica à rede seguindo as instruções do fabricante. Configure o
+   driver no Windows e imprima a página de teste nas configurações do sistema.
+2. No PC do caixa, use Instalação de clientes no Super-admin para imprimir um
+   teste do FoodLive em 58 ou 80 mm. Selecione o driver da térmica na janela.
+3. No caixa do restaurante, abra Mesas > Comanda > Pagamento > Comprovante não
+   fiscal. Após fechar a conta, o comprovante pode ser impresso ou reimpresso
+   pelo histórico. Ele lista consumo, total e pagamentos registrados.
+
+A emissão de NFC-e exige integração fiscal e credenciamento aplicável ao
+estabelecimento. O comprovante atual é não fiscal. O certificado HTTPS deste
+pacote protege o acesso local e tem finalidade diferente do certificado fiscal.

@@ -1,0 +1,156 @@
+begin;
+insert into auth.users(id,email) values
+ ('a1000000-0000-0000-0000-000000000001','garcom@fluxo-teste.interno'),
+ ('a1000000-0000-0000-0000-000000000002','cozinha@fluxo-teste.interno'),
+ ('a1000000-0000-0000-0000-000000000003','balcao@fluxo-teste.interno'),
+ ('a1000000-0000-0000-0000-000000000004','bar@fluxo-teste.interno'),
+ ('a1000000-0000-0000-0000-000000000005','garcom@outra-fluxo-teste.interno'),
+ ('a1000000-0000-0000-0000-000000000006','gerente@fluxo-teste.interno'),
+ ('a1000000-0000-0000-0000-000000000007','outro-garcom@fluxo-teste.interno');
+insert into public.restaurantes(id,nome,slug) values
+ ('a2000000-0000-0000-0000-000000000001','Fluxo de teste','fluxo-teste-operacao'),
+ ('a2000000-0000-0000-0000-000000000002','Outro restaurante','fluxo-teste-outra');
+insert into public.usuarios(id,restaurante_id,nome,login,perfil) values
+ ('a1000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000001','Garçom','garcom','GARCOM'),
+ ('a1000000-0000-0000-0000-000000000002','a2000000-0000-0000-0000-000000000001','Cozinha','cozinha','COZINHA'),
+ ('a1000000-0000-0000-0000-000000000003','a2000000-0000-0000-0000-000000000001','Balcão','balcao','BALCAO'),
+ ('a1000000-0000-0000-0000-000000000004','a2000000-0000-0000-0000-000000000001','Bar','bar','BAR'),
+ ('a1000000-0000-0000-0000-000000000005','a2000000-0000-0000-0000-000000000002','Garçom','garcom','GARCOM'),
+ ('a1000000-0000-0000-0000-000000000006','a2000000-0000-0000-0000-000000000001','Gerente','gerente','GERENTE'),
+ ('a1000000-0000-0000-0000-000000000007','a2000000-0000-0000-0000-000000000001','Outro garçom','outro','GARCOM');
+insert into public.setores(id,restaurante_id,nome) values
+ ('a3000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000001','Cozinha'),
+ ('a3000000-0000-0000-0000-000000000002','a2000000-0000-0000-0000-000000000001','Bar');
+insert into public.usuarios_setores values
+ ('a2000000-0000-0000-0000-000000000001','a1000000-0000-0000-0000-000000000002','a3000000-0000-0000-0000-000000000001'),
+ ('a2000000-0000-0000-0000-000000000001','a1000000-0000-0000-0000-000000000004','a3000000-0000-0000-0000-000000000002');
+insert into public.mesas(id,restaurante_id,nome) values ('a4000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000001','Mesa 1');
+insert into public.categorias(id,restaurante_id,nome) values ('a5000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000001','Pratos');
+insert into public.produtos(id,restaurante_id,categoria_id,setor_id,nome,descricao,preco)
+values ('a6000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000001','a5000000-0000-0000-0000-000000000001','a3000000-0000-0000-0000-000000000001','Prato','Descrição original',20);
+insert into public.produtos(id,restaurante_id,categoria_id,setor_id,nome,preco,direto_na_conta)
+values ('a6000000-0000-0000-0000-000000000002','a2000000-0000-0000-0000-000000000001','a5000000-0000-0000-0000-000000000001','a3000000-0000-0000-0000-000000000002','Pepsi',5,true);
+update public.usuarios set exigir_troca_senha=false where restaurante_id in ('a2000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000002');
+set local role authenticated;
+do $$
+declare
+  mesa uuid:='a4000000-0000-0000-0000-000000000001';
+  pid uuid:='a7000000-0000-0000-0000-000000000001';
+  iid uuid:='a8000000-0000-0000-0000-000000000001';
+  garcom text:='a1000000-0000-0000-0000-000000000001';
+  itens jsonb:='[{"id":"a8000000-0000-0000-0000-000000000001","produto_id":"a6000000-0000-0000-0000-000000000001","preco":20,"quantidade":1,"adicionais":[]}]';
+  atendimento uuid;
+  gerente text:='a1000000-0000-0000-0000-000000000006';
+  bebida uuid:='a8000000-0000-0000-0000-000000000002';
+begin
+  perform set_config('request.jwt.claim.sub',garcom,true);
+  atendimento:=public.abrir_atendimento(mesa);
+  if public.abrir_atendimento(mesa) is distinct from atendimento then raise exception 'Mais de um atendimento ativo'; end if;
+  begin
+    perform public.enviar_pedido(pid,atendimento,jsonb_set(itens,'{0,preco}','19'));
+    raise exception 'Teste aceitou preço desatualizado';
+  exception when raise_exception then
+    if sqlerrm not like 'Preço atualizado%' then raise; end if;
+  end;
+  perform public.enviar_pedido(pid,atendimento,itens);
+  perform public.enviar_pedido(pid,atendimento,itens);
+  if (select count(*) from public.pedido_itens where pedido_id=pid)<>1 then raise exception 'Duplicidade ou ausência de item'; end if;
+  if (select descricao from public.pedido_itens where id=iid) is distinct from 'Descrição original' then raise exception 'Descrição não preservada'; end if;
+  begin
+    perform public.encerrar_atendimento(atendimento);
+    raise exception 'Teste encerrou mesa com pendências';
+  exception when raise_exception then
+    if sqlerrm<>'Somente a administração ou o caixa pode encerrar a mesa' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000004',true);
+  if exists(select 1 from public.pedido_itens where id=iid) then raise exception 'Bar enxerga item da Cozinha'; end if;
+  begin
+    perform public.movimentar_item(iid,'PREPARANDO');
+    raise exception 'Teste deixou setor indevido iniciar preparo';
+  exception when raise_exception then
+    if sqlerrm<>'Ação indisponível para este perfil' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000005',true);
+  if exists(select 1 from public.pedidos where id=pid) then raise exception 'Outro restaurante enxerga pedido'; end if;
+  perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000007',true);
+  if exists(select 1 from public.pedidos where id=pid)
+    or exists(select 1 from public.pedido_itens where id=iid) then
+    raise exception 'Garçom da mesma empresa enxerga o pedido de outro';
+  end if;
+  begin
+    perform public.movimentar_item(iid,'ENTREGUE');
+    raise exception 'Teste permitiu entrega por outro garçom';
+  exception when raise_exception then
+    if sqlerrm<>'Item indisponível' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000002',true);
+  if not exists(select 1 from public.pedido_itens where id=iid) then raise exception 'Cozinha não visualiza seu setor'; end if;
+  begin
+    perform public.movimentar_item(iid,'PRONTO');
+    raise exception 'Teste permitiu alteração pela cozinha';
+  exception when raise_exception then
+    if sqlerrm<>'Ação indisponível para este perfil' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub',gerente,true);
+  begin
+    perform public.encerrar_atendimento(atendimento);
+    raise exception 'Teste deixou encerrar com itens pendentes';
+  exception when raise_exception then
+    if sqlerrm<>'Há itens pendentes neste atendimento' then raise; end if;
+  end;
+  perform public.movimentar_pedido(pid,'PREPARANDO');
+  if (select status from public.pedido_itens where id=iid) is distinct from 'PREPARANDO'
+    then raise exception 'O pedido não avançou para preparo'; end if;
+  perform public.movimentar_pedido(pid,'PRONTO');
+  perform set_config('request.jwt.claim.sub',garcom,true);
+  if not exists(select 1 from public.notificacoes where item_id=iid and tipo='PRONTO') then raise exception 'Notificação ausente'; end if;
+  perform public.movimentar_pedido(pid,'ENTREGUE');
+  if not exists(select 1 from public.entregas where item_id=iid and entregue_por=auth.uid() and retirado_em is null)
+    then raise exception 'Entrega direta do garçom não registrada'; end if;
+  if (select status from public.pedidos_status where id=pid) is distinct from 'FINALIZADO' then raise exception 'Status geral incorreto'; end if;
+  perform set_config('request.jwt.claim.sub',gerente,true);
+  if not exists(select 1 from public.vendas_itens where item_id=iid and valor=20 and quantidade=1)
+    then raise exception 'Valor da venda não registrado'; end if;
+  if not exists(
+    select 1 from public.vendas_itens v
+    cross join lateral public.resumo_vendas_diarias(v.restaurante_id,v.data_local,v.data_local) d
+    where v.item_id=iid and d.pedidos>=1 and d.total>=20
+  ) then raise exception 'Resumo diário não inclui o item entregue'; end if;
+  begin
+    perform public.encerrar_atendimento(atendimento);
+    raise exception 'Teste permitiu fechar com saldo';
+  exception when raise_exception then
+    if sqlerrm<>'Registre o saldo pendente antes de encerrar a mesa' then raise; end if;
+  end;
+  perform public.operar_caixa('a9000000-0000-0000-0000-000000000001','ABRIR','{"valor":20}');
+  perform public.receber_comanda('a9100000-0000-0000-0000-000000000001',atendimento,10,'PIX');
+  perform public.receber_comanda('a9100000-0000-0000-0000-000000000001',atendimento,10,'PIX');
+  if (select sum(valor) from public.pagamentos_comanda where atendimento_id=atendimento) is distinct from 10
+    then raise exception 'Pagamento duplicado'; end if;
+  begin
+    perform public.receber_comanda('a9100000-0000-0000-0000-000000000003',atendimento,11,'DINHEIRO');
+    raise exception 'Teste permitiu pagamento maior que o saldo';
+  exception when raise_exception then
+    if sqlerrm<>'O pagamento excede o saldo da comanda' then raise; end if;
+  end;
+  perform public.receber_comanda('a9100000-0000-0000-0000-000000000002',atendimento,10,'DINHEIRO');
+  perform public.encerrar_atendimento(atendimento);
+  perform set_config('request.jwt.claim.sub',garcom,true);
+  if public.enviar_pedido(pid,atendimento,itens) is distinct from pid then raise exception 'Reenvio idempotente após encerramento falhou'; end if;
+  atendimento:=public.abrir_atendimento(mesa);
+  perform public.enviar_pedido('a7000000-0000-0000-0000-000000000002',atendimento,
+    '[{"id":"a8000000-0000-0000-0000-000000000002","produto_id":"a6000000-0000-0000-0000-000000000002","preco":5,"quantidade":2,"adicionais":[]}]');
+  if not exists(select 1 from public.pedido_itens where id=bebida and status='ENTREGUE' and direto_na_conta)
+    or exists(select 1 from public.entregas where item_id=bebida)
+    then raise exception 'Bebida deveria ir direto à conta sem registrar entrega'; end if;
+  perform set_config('request.jwt.claim.sub',gerente,true);
+  if not exists(select 1 from public.vendas_itens where item_id=bebida and valor=10 and cancelado_em is null)
+    then raise exception 'Valor da bebida não lançado na conta'; end if;
+  if exists(select 1 from public.notificacoes where item_id=bebida and tipo='NOVO')
+    then raise exception 'Bebida enviada indevidamente à produção'; end if;
+  perform public.operar_item_comanda(bebida,'CANCELAR','Item lançado por engano');
+  if not exists(select 1 from public.vendas_itens where item_id=bebida and valor=10 and cancelado_em is not null)
+    then raise exception 'Cancelamento da bebida não registrado'; end if;
+  perform public.encerrar_atendimento(atendimento);
+end $$;
+rollback;

@@ -1,0 +1,17 @@
+project_id = "gastroflow"
+
+[functions.push]
+verify_jwt = false
+
+[functions.admin]
+verify_jwt = false
+
+[functions.funcionarios]
+verify_jwt = false
+
+[auth]
+enable_signup = false
+enable_anonymous_sign_ins = false
+
+[auth.email]
+enable_signup = false

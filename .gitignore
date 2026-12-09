@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.npm-cache/
+.gastroflow-push-*.env
+.foodlive-preview*/
+.vercel/
+supabase/.temp/
+dist-homologacao/
+entrega/
