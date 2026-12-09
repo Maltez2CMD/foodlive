@@ -13,13 +13,14 @@ const Presentation=lazy(()=>import('./Presentation'));
 const FiscalSettings=lazy(()=>import('./FiscalSettings').then(module=>({default:module.FiscalSettings})));
 import { configurePush, pushKey } from './push';
 import { Install } from './Install';
-import { readLocal, writeLocal } from './offline';
+import { clearLocalAccess, readLocal, writeLocal } from './offline';
 import { AppShell, Icon, PasswordInput, Skeleton, ThemeButton } from './Design';
 import type { Destination } from './Design';
 import { Dashboard } from './Dashboard';
 import { DailySales } from './DailySales';
 import { Tables } from './Comandas';
 import { CashDesk } from './CashDesk';
+import { PlatformMfa } from './PlatformMfa';
 import { AccessManagement } from './AccessManagement';
 import { RoleGuide } from './RoleGuide';
 import { ViewRecovery } from './ViewRecovery';
@@ -55,6 +56,7 @@ function App() {
   const [access,setAccess]=useState<Access>();
   const [session,setSession]=useState<Session|null>(null);
   const accessRequest=useRef(0);
+  const cachedIdentity=useRef<{id:string;restaurante_id:string|null}|null>(null);
   const [ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
@@ -78,12 +80,20 @@ function App() {
     const request=++accessRequest.current;
     const isCurrent=()=>request===accessRequest.current;
     setSession(current);
-    if (!current) { setAccess(undefined); return; }
+    if (!current) {
+      setAccess(undefined);
+      const cached=cachedIdentity.current;cachedIdentity.current=null;
+      if(cached)await clearLocalAccess(cached.id,cached.restaurante_id);
+      return;
+    }
     const key = 'acesso/'+current.user.id;
     if (!navigator.onLine) {
       if (current.expires_at && current.expires_at*1000>Date.now()) {
         const local=await readLocal<Access>(key);
-        if(isCurrent())setAccess(local?.identity?.perfil==='GARCOM' ? local : undefined);
+        if(isCurrent()){
+          if(local?.identity)cachedIdentity.current=local.identity;
+          setAccess(local?.identity?.perfil==='GARCOM' ? local : undefined);
+        }
       }else setAccess(undefined);
       return;
     }
@@ -95,6 +105,12 @@ function App() {
       throw error;
     }
     const identity=(data?.[0]??null) as Identity|null;
+    const previous=cachedIdentity.current;
+    if(previous&&(previous.id!==identity?.id||previous.restaurante_id!==identity?.restaurante_id)){
+      await clearLocalAccess(previous.id,previous.restaurante_id);
+      if(!isCurrent())return;
+    }
+    cachedIdentity.current=identity;
     if (!identity) {
       setAccess(undefined);
       const pending=await db.rpc('senha_inicial_pendente');
@@ -165,11 +181,12 @@ function App() {
       : val(f,'email').toLowerCase();
     if (mode==='recover'){
       const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:origin+'/'});
-      if(error) throw error;
+      if(error?.status===429)throw new Error('Aguarde alguns minutos antes de tentar recuperar a senha novamente.');
+      if(error&&(!error.status||error.status>=500))throw new Error('Não foi possível solicitar a recuperação. Tente novamente.');
       setMessage('Se a conta estiver cadastrada, você receberá o link de recuperação.');
     } else {
       const {data,error}=await db.auth.signInWithPassword({email,password});
-      if(error) throw new Error(error.message==='Invalid login credentials'?'Confira o usuário e a senha.':error.message);
+      if(error)throw new Error(error.status===429?'Muitas tentativas. Aguarde alguns minutos.':error.status&&error.status<500?'Confira o usuário e a senha.':'Não foi possível entrar. Verifique a conexão e tente novamente.');
       await load(data.session);
     }
   }
@@ -181,9 +198,9 @@ function App() {
   const wrongRoute=(platform&&i?.perfil!=='SUPER_ADMIN')||(teamSlug&&restaurant?.slug!==teamSlug);
   const superAdmin=i?.perfil==='SUPER_ADMIN';
   const allowed=!!i&&!wrongRoute&&mode!=='reset'&&mode!=='terms'&&mode!=='privacy';
-  const cash=i?.perfil==='CAIXA';
-  const cashWorkspace=workspace==='tables'?'tables':'cash';
-  const active=superAdmin?workspace:cash?cashWorkspace:workspace==='new-order'||workspace==='table-setup'?'tables':workspace;
+  const cash=i?.perfil==='CAIXA'||i?.perfil==='BALCAO';
+  const cashWorkspace=['cash','orders','history','new-order'].includes(workspace)?workspace:'tables';
+  const active=superAdmin?workspace:cash?(cashWorkspace==='new-order'?'tables':cashWorkspace):workspace==='new-order'?'tables':workspace==='table-setup'||workspace==='sectors'?'setup':['categories','extras'].includes(workspace)?'products':workspace;
   const destinations:Destination[]=superAdmin?[
     {id:'platform-overview',label:'Visão geral',icon:'dashboard',group:'Plataforma'},
     {id:'restaurants',label:'Restaurantes',icon:'tables',group:'Plataforma'},
@@ -200,18 +217,17 @@ function App() {
   ]:[
     ...(!cash?[
       {id:'overview',label:'Visão geral',icon:'dashboard',group:'Principal'},
-      {id:'orders',label:'Central de pedidos',icon:'orders',group:'Principal'},
-      {id:'kitchen',label:'Cozinha',icon:'board',group:'Principal'},
-      {id:'products',label:'Produtos',icon:'menu',group:'Cardápio'},
-      {id:'categories',label:'Categorias',icon:'menu',group:'Cardápio'},
-      {id:'extras',label:'Adicionais',icon:'menu',group:'Cardápio'},
-      {id:'sales',label:'Vendas e relatórios',icon:'chart',group:'Financeiro'},
-      ...(canManageTeam?[{id:'staff',label:'Funcionários',icon:'people' as const,group:'Administração'}]:[]),
-      {id:'sectors',label:'Setores e ambientes',icon:'settings',group:'Administração'},
+      {id:'tables',label:'Comandas',icon:'tables',group:'Restaurante'},
+      {id:'products',label:'Cardápio',icon:'menu',group:'Restaurante'},
+      ...(canManageTeam?[{id:'staff',label:'Funcionários',icon:'people' as const,group:'Restaurante'}]:[]),
+      {id:'sales',label:'Vendas',icon:'chart',group:'Restaurante'},
     ] as Destination[]:[]),
-    {id:'tables',label:'Gestão de mesas',icon:'tables',group:'Principal'},
-    {id:'cash',label:'Caixa',icon:'chart',group:'Financeiro'},
-    ...(owner?[{id:'setup',label:'Configurações',icon:'settings' as const,group:'Administração'}]:[]),
+    ...(cash?[
+      {id:'tables',label:'Comandas',icon:'tables',group:'Caixa'},
+      {id:'cash',label:'Recebimentos',icon:'chart',group:'Caixa'},
+      {id:'history',label:'Histórico',icon:'orders',group:'Caixa'},
+    ] as Destination[]:[]),
+    ...(owner?[{id:'setup',label:'Configurações',icon:'settings' as const,group:'Restaurante'}]:[]),
   ];
   const catalogPages:Record<string,string>={products:'produtos',categories:'categorias',extras:'grupos_adicionais',sectors:'setores','table-setup':'mesas'};
   const catalogTab=catalogPages[workspace];
@@ -226,6 +242,10 @@ function App() {
 
   function signOut(scope:'local'|'global'='local'){
     void run(async()=>{
+      if(session&&i?.restaurante_id){
+        const pending=await readLocal<unknown[]>(i.restaurante_id+'/'+session.user.id+'/fila').catch(()=>undefined);
+        if(pending?.length&&!window.confirm('Existem pedidos pendentes neste aparelho. Sair agora e descartar essa fila local?'))return;
+      }
       if(pushKey&&navigator.onLine&&'PushManager' in window)await configurePush(db,false).catch(()=>undefined);
       const {error}=await db.auth.signOut({scope});if(error)throw error;
       setSession(null);setAccess(undefined);setWorkspace('overview');nav(initial);
@@ -250,7 +270,8 @@ function App() {
   const roleNames:Record<string,string>={SUPER_ADMIN:'Super-admin',PROPRIETARIO:'Proprietário',GERENTE:'Gerente',GARCOM:'Garçom',COZINHA:'Cozinha',BAR:'Bar',BALCAO:'Balcão',CAIXA:'Caixa'};
   const profileName=i?.nome||roleNames[i?.perfil??'']||'Minha conta';
   const initials=profileName.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase();
-  const profile=session&&<details className="profile-menu">
+  const profileMenu=useRef<HTMLDetailsElement>(null);
+  const profile=session&&<details className="profile-menu" ref={profileMenu}>
     <summary aria-label="Menu da conta" title={profileName}>{initials}</summary>
     <div><strong>{profileName}</strong>{i&&<small>{roleNames[i.perfil]??i.perfil}</small>}
       <button className="ghost" onClick={()=>nav('reset')}>Alterar senha</button>
@@ -261,8 +282,8 @@ function App() {
     </div>
   </details>;
   const alert=message&&<p role="status" className="notice app-feedback">{message}</p>;
-  const operationView=workspace==='orders'||workspace==='kitchen'?'Fila':'Mesas';
-  const operated=!!restaurant&&!!i&&(!manager||['orders','kitchen','new-order'].includes(workspace));
+  const operationView=workspace==='history'?'Histórico':workspace==='orders'||workspace==='kitchen'?'Fila':'Mesas';
+  const operated=!!restaurant&&!!i&&(!(manager||cash)||['orders','kitchen','new-order'].includes(workspace));
   const primaryLogo=<a className="brand" href="/"><img src="/icon-192.png" alt=""/>Food<span>Live</span></a>;
 
   function renderAccess(){
@@ -274,7 +295,12 @@ function App() {
       nav(initial);setMessage('Senha atualizada.');
     })}><label>Nova senha<PasswordInput minimum={8} autocomplete="new-password"/></label><label>Confirmar senha<PasswordInput name="confirmar" minimum={8} autocomplete="new-password"/></label><button disabled={busy}>{busy?'Salvando…':'Salvar senha'}</button></form></section>;
     if(mode==='terms'||mode==='privacy')return <section><h1>{mode==='terms'?'Termos de uso':'Política de privacidade'}</h1><p>Documento aguardando publicação pelo responsável pelo FoodLive.</p><a href="/">Voltar ao início</a></section>;
-    if(session&&!i)return <section className="formcard"><h1>Acesso ao FoodLive</h1><p>{access?.state==='SUSPENSO'?'O restaurante está suspenso.':access?.state==='INATIVO'?'Seu acesso está inativo.':!navigator.onLine?'Conecte-se para validar a sessão.':!access?'A conta autenticou, mas não foi possível consultar o perfil no Supabase.':platform?'A conta autenticou, mas não tem um perfil Super-admin ativo vinculado no Supabase.':'Solicite acesso ao administrador do FoodLive.'}</p></section>;
+    if(session&&access?.state==='MFA_OBRIGATORIO')return <PlatformMfa db={db} onVerified={async()=>{
+      const {data,error}=await db.auth.getSession();
+      if(error)throw error;
+      await load(data.session);
+    }}/>;
+    if(session&&!i)return <section className="formcard"><h1>Acesso ao FoodLive</h1><p>{access?.state==='SUSPENSO'?'O restaurante está suspenso.':access?.state==='INATIVO'?'Seu acesso está inativo.':!navigator.onLine?'Conecte-se para validar a sessão.':!access?'Não foi possível validar o acesso. Tente novamente.':platform?'Use uma conta autorizada a acessar a plataforma.':'Solicite acesso ao administrador do FoodLive.'}</p></section>;
     if(i&&wrongRoute)return <section><h1>Acesso restrito</h1><p>Use o endereço correspondente ao seu perfil.</p><a href={superAdmin?'/plataforma':'/'}>Abrir minha área</a></section>;
     const showGallery = !platform && !teamSlug && (mode === 'home' || mode === 'login');
     const teamEntry=!!teamSlug&&mode==='team';
@@ -313,19 +339,24 @@ function App() {
           {superAdmin?<Suspense fallback={<Skeleton/>}><PlatformPage key={workspace} page={workspace} db={db} restaurants={access!.restaurants} reload={reload}/></Suspense>:restaurant&&i&&<>
             {manager&&workspace==='overview'&&<>
               {owner&&restaurant.onboarding_etapa!==null&&restaurant.onboarding_etapa<8&&<aside className="setup-banner"><div><strong>Configuração inicial</strong><p>Continue a preparação do restaurante de onde parou.</p></div><button className="ghost" onClick={()=>{setSettingsView('assistente');navigate('setup');}}>Continuar</button></aside>}
-              <Dashboard db={db} rid={restaurant.id} timezone={restaurant.fuso??'America/Sao_Paulo'} onNavigate={navigate}/>
+              <Dashboard db={db} rid={restaurant.id} timezone={restaurant.fuso??'America/Sao_Paulo'} onTable={id=>{setSelectedTable(id);navigate('tables');}}/>
             </>}
             {workspace==='sales'&&manager&&<DailySales key={restaurant.id} db={db} rid={restaurant.id} timezone={restaurant.fuso??'America/Sao_Paulo'}/>}
             {workspace==='staff'&&canManageTeam&&<AccessManagement key={restaurant.id} db={db} restaurant={restaurant} owners={[]} onChange={reload}
               actorRole={i.perfil as 'PROPRIETARIO'|'GERENTE'} canManageTeam={canManageTeam}/>}
-            {((cash&&cashWorkspace==='cash')||manager&&workspace==='cash')&&<CashDesk db={db} rid={restaurant.id} onTables={id=>{setSelectedTable(id??'');navigate('tables');}}/>}
-            {((cash&&cashWorkspace==='tables')||manager&&workspace==='tables')&&<Tables db={db} rid={restaurant.id} restaurantName={restaurant.nome} canManage={manager} initialTable={selectedTable}
-              onCreate={()=>{setSelectedTable('');navigate('table-setup');}} onOrder={id=>{setSelectedTable(id);navigate('new-order');}}/>}
+            {cash&&cashWorkspace==='cash'&&<CashDesk db={db} rid={restaurant.id} onTables={id=>{setSelectedTable(id??'');navigate('tables');}}/>}
+            {((cash&&['tables','history'].includes(cashWorkspace))||manager&&(workspace==='tables'||workspace==='cash'))&&<>
+              {manager&&<nav className="task-nav" aria-label="Acompanhamento de comandas"><button className="ghost" onClick={()=>navigate('orders')}>Pedidos</button><button className="ghost" onClick={()=>navigate('kitchen')}>Produção</button></nav>}
+              {cash&&cashWorkspace==='tables'&&<nav className="task-nav" aria-label="Acompanhamento de comandas"><button className="ghost" onClick={()=>navigate('orders')}>Pedidos prontos</button></nav>}
+              <Tables key={workspace} db={db} rid={restaurant.id} restaurantName={restaurant.nome} canManage={manager} canReceive={cash} historyOnly={cash&&cashWorkspace==='history'} initialTable={workspace==='history'?undefined:selectedTable} onOrder={id=>{setSelectedTable(id);navigate('new-order');}}/>
+            </>}
             {workspace==='setup'&&owner&&<>
               <nav className="task-nav settings-nav" aria-label="Configurações do restaurante">
                 <button className={settingsView==='dados'?'':'ghost'} aria-pressed={settingsView==='dados'} onClick={()=>setSettingsView('dados')}>Dados e operação</button>
                 <button className={settingsView==='assistente'?'':'ghost'} aria-pressed={settingsView==='assistente'} onClick={()=>setSettingsView('assistente')}>Configuração inicial</button>
                 <button className={settingsView==='fiscal'?'':'ghost'} aria-pressed={settingsView==='fiscal'} onClick={()=>setSettingsView('fiscal')}>Nota fiscal e impressão</button>
+                <button className="ghost" onClick={()=>navigate('table-setup')}>Mesas</button>
+                <button className="ghost" onClick={()=>navigate('sectors')}>Setores e ambientes</button>
               </nav>
               {settingsView==='assistente'?<Onboarding db={db} restaurant={restaurant} reload={reload}
                 openAdmin={tab=>navigate(tab==='usuarios'?'staff':Object.keys(catalogPages).find(page=>catalogPages[page]===tab)??'products')}/>
@@ -333,11 +364,12 @@ function App() {
                 :<Admin db={db} rid={restaurant.id} owner={owner} initialTab="config" fixedTab/>}
             </>}
             {manager&&catalogTab&&<>
-              {workspace==='table-setup'&&<button className="text-button" onClick={()=>navigate('tables')}>← Gestão de mesas</button>}
+              {['table-setup','sectors'].includes(workspace)&&<button className="text-button" onClick={()=>navigate('setup')}>← Configurações</button>}
+              {['products','categories','extras'].includes(workspace)&&<nav className="task-nav" aria-label="Cardápio">{[['products','Produtos'],['categories','Categorias'],['extras','Adicionais']].map(([id,label])=><button key={id} className={workspace===id?'':'ghost'} aria-pressed={workspace===id} onClick={()=>navigate(id)}>{label}</button>)}</nav>}
               <Admin key={catalogTab} db={db} rid={restaurant.id} owner={owner} initialTab={catalogTab} fixedTab startCreating={workspace==='table-setup'}/>
             </>}
-            {manager&&workspace==='new-order'&&<button className="text-button" onClick={()=>navigate('tables')}>← Voltar à comanda</button>}
-            {manager&&operated&&<Operation key={i.id} db={db} actor={{...i,restaurante_id:restaurant.id}} delay={restaurant.limite_atraso}
+            {(manager||cash)&&workspace!=='tables'&&operated&&<button className="text-button" onClick={()=>navigate('tables')}>← Voltar às comandas</button>}
+            {(manager||cash)&&operated&&<Operation key={i.id+workspace} db={db} actor={{...i,restaurante_id:restaurant.id}} delay={restaurant.limite_atraso}
               initialView={operationView} kitchenMode={workspace==='kitchen'} selectedTable={workspace==='new-order'?selectedTable:undefined}
               onOpenTable={id=>{setSelectedTable(id);navigate('tables');}}/>}
           </>}
@@ -352,7 +384,9 @@ function App() {
     <main id="conteudo" tabIndex={-1} className={allowed&&operated&&i?.perfil==='GARCOM'?'waiter-main':undefined}>
       {alert}
       {allowed&&operated&&restaurant&&i?<><div className="page-title compact-title"><div><h1>{restaurant.nome}</h1></div></div>{i.perfil!=='GARCOM'&&<RoleGuide role={i.perfil} label={roleNames[i.perfil]}/>}
-        <Operation key={i.id} db={db} actor={{...i,restaurante_id:restaurant.id}} delay={restaurant.limite_atraso}/></>:renderAccess()}
+        <Operation key={i.id} db={db} actor={{...i,restaurante_id:restaurant.id}} delay={restaurant.limite_atraso} onProfile={()=>{
+          if(profileMenu.current){profileMenu.current.open=true;profileMenu.current.querySelector('summary')?.focus();}
+        }}/></>:renderAccess()}
 
     </main>
     {!(allowed&&i?.perfil==='GARCOM')&&!teamSlug&&<footer><strong>FoodLive</strong><a href="/apresentacao">Conheça o FoodLive</a><a href="/termos">Termos de uso</a><a href="/privacidade">Privacidade</a></footer>}

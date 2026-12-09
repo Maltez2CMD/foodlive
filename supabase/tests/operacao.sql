@@ -42,6 +42,10 @@ declare
   atendimento uuid;
   gerente text:='a1000000-0000-0000-0000-000000000006';
   bebida uuid:='a8000000-0000-0000-0000-000000000002';
+  caixa text:='a1000000-0000-0000-0000-000000000003';
+  outro text:='a1000000-0000-0000-0000-000000000007';
+  via uuid:=gen_random_uuid();
+  resumo jsonb;
 begin
   perform set_config('request.jwt.claim.sub',garcom,true);
   atendimento:=public.abrir_atendimento(mesa);
@@ -60,7 +64,7 @@ begin
     perform public.encerrar_atendimento(atendimento);
     raise exception 'Teste encerrou mesa com pendências';
   exception when raise_exception then
-    if sqlerrm<>'Somente a administração ou o caixa pode encerrar a mesa' then raise; end if;
+    if sqlerrm<>'Somente o caixa ou o balcão pode encerrar a mesa' then raise; end if;
   end;
   perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000004',true);
   if exists(select 1 from public.pedido_itens where id=iid) then raise exception 'Bar enxerga item da Cozinha'; end if;
@@ -72,7 +76,25 @@ begin
   end;
   perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000005',true);
   if exists(select 1 from public.pedidos where id=pid) then raise exception 'Outro restaurante enxerga pedido'; end if;
-  perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000007',true);
+  perform set_config('request.jwt.claim.sub',outro,true);
+  begin
+    perform public.abrir_atendimento(mesa);
+    raise exception 'Garçom assumiu mesa alheia';
+  exception when raise_exception then
+    if sqlerrm<>'Mesa em atendimento por outra pessoa' then raise; end if;
+  end;
+  begin
+    perform public.enviar_pedido(gen_random_uuid(),atendimento,itens);
+    raise exception 'Garçom adicionou itens em comanda alheia';
+  exception when raise_exception then
+    if sqlerrm<>'Comanda indisponível' then raise; end if;
+  end;
+  begin
+    perform public.operar_comanda(atendimento,'SOLICITAR');
+    raise exception 'Garçom solicitou fechamento da comanda alheia';
+  exception when raise_exception then
+    if sqlerrm<>'Comanda indisponível' then raise; end if;
+  end;
   if exists(select 1 from public.pedidos where id=pid)
     or exists(select 1 from public.pedido_itens where id=iid) then
     raise exception 'Garçom da mesma empresa enxerga o pedido de outro';
@@ -85,23 +107,25 @@ begin
   end;
   perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000002',true);
   if not exists(select 1 from public.pedido_itens where id=iid) then raise exception 'Cozinha não visualiza seu setor'; end if;
-  begin
-    perform public.movimentar_item(iid,'PRONTO');
-    raise exception 'Teste permitiu alteração pela cozinha';
-  exception when raise_exception then
-    if sqlerrm<>'Ação indisponível para este perfil' then raise; end if;
-  end;
   perform set_config('request.jwt.claim.sub',gerente,true);
+  perform public.transferir_responsavel(atendimento,outro::uuid,'Troca de turno');
+  perform set_config('request.jwt.claim.sub',outro,true);
+  perform public.operar_comanda(atendimento,'SOLICITAR');
+  perform set_config('request.jwt.claim.sub',gerente,true);
+  perform public.operar_comanda(atendimento,'REABRIR');
+  perform set_config('request.jwt.claim.sub',caixa,true);
   begin
     perform public.encerrar_atendimento(atendimento);
     raise exception 'Teste deixou encerrar com itens pendentes';
   exception when raise_exception then
     if sqlerrm<>'Há itens pendentes neste atendimento' then raise; end if;
   end;
-  perform public.movimentar_pedido(pid,'PREPARANDO');
+  perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000002',true);
+  perform public.movimentar_item(iid,'PREPARANDO');
   if (select status from public.pedido_itens where id=iid) is distinct from 'PREPARANDO'
     then raise exception 'O pedido não avançou para preparo'; end if;
-  perform public.movimentar_pedido(pid,'PRONTO');
+  perform public.movimentar_item(iid,'PRONTO');
+  perform set_config('request.jwt.claim.sub',gerente,true);
   begin
     perform public.movimentar_item(iid,'RETIRADA',garcom::text);
     raise exception 'Teste permitiu atribuir retirada no balcão';
@@ -134,6 +158,7 @@ begin
     cross join lateral public.resumo_vendas_diarias(v.restaurante_id,v.data_local,v.data_local) d
     where v.item_id=iid and d.pedidos>=1 and d.total>=20
   ) then raise exception 'Resumo diário não inclui o item entregue'; end if;
+  perform set_config('request.jwt.claim.sub',caixa,true);
   begin
     perform public.encerrar_atendimento(atendimento);
     raise exception 'Teste permitiu fechar com saldo';
@@ -151,8 +176,20 @@ begin
   exception when raise_exception then
     if sqlerrm<>'O pagamento excede o saldo da comanda' then raise; end if;
   end;
-  perform public.receber_comanda('a9100000-0000-0000-0000-000000000002',atendimento,10,'DINHEIRO');
+  perform public.receber_comanda_v1('a9100000-0000-0000-0000-000000000002',atendimento,10,'DINHEIRO',20);
+  perform public.receber_comanda_v1('a9100000-0000-0000-0000-000000000002',atendimento,10,'DINHEIRO',20);
   perform public.encerrar_atendimento(atendimento);
+  perform set_config('request.jwt.claim.sub',gerente,true);
+  select public.resumo_financeiro_restaurante(restaurante_id,current_date-1,current_date+1)
+    into resumo from public.identidade();
+  if (resumo->>'ticket_medio')::numeric is distinct from 20 or jsonb_array_length(resumo->'formas') is distinct from 2 then
+    raise exception 'Relatório de ticket e formas de pagamento incorreto';
+  end if;
+  perform set_config('request.jwt.claim.sub',caixa,true);
+  if public.registrar_impressao(via,atendimento) then raise exception 'Primeira impressão marcada como segunda via'; end if;
+  perform public.registrar_impressao(via,atendimento,true);
+  if public.registrar_impressao(gen_random_uuid(),atendimento) then raise exception 'Falha local contou como via impressa'; end if;
+  if not public.registrar_impressao(gen_random_uuid(),atendimento) then raise exception 'Segunda solicitação não identificada'; end if;
   perform set_config('request.jwt.claim.sub',garcom,true);
   if public.enviar_pedido(pid,atendimento,itens) is distinct from pid then raise exception 'Reenvio idempotente após encerramento falhou'; end if;
   atendimento:=public.abrir_atendimento(mesa);
@@ -169,6 +206,10 @@ begin
   perform public.operar_item_comanda(bebida,'CANCELAR','Item lançado por engano');
   if not exists(select 1 from public.vendas_itens where item_id=bebida and valor=10 and cancelado_em is not null)
     then raise exception 'Cancelamento da bebida não registrado'; end if;
-  perform public.encerrar_atendimento(atendimento);
+  perform set_config('request.jwt.claim.sub',caixa,true);
+  perform public.operar_comanda(atendimento,'CANCELAR_COMANDA',jsonb_build_object('motivo','Pedido removido a pedido do cliente'));
+  if not exists(select 1 from public.atendimentos where id=atendimento and cancelado_em is not null and encerrado_em is not null) then
+    raise exception 'Cancelamento da comanda não foi registrado';
+  end if;
 end $$;
 rollback;

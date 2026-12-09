@@ -55,3 +55,4 @@
 @media (max-width: 24rem) {
   .waiter-product img { display: none; }
 }
+.waiter-product-group h3 {margin:.8rem 0 .35rem;font-size:.9rem;}

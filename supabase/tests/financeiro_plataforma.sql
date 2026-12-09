@@ -11,6 +11,7 @@ begin
     (gerente,'gerente@teste-'||plataforma||'.interno',now()),(empregado,'garcom@teste-'||plataforma||'.interno',now());
   insert into public.usuarios(id,nome,login,perfil) values(plataforma,'Admin teste',plataforma::text,'SUPER_ADMIN');
   perform set_config('request.jwt.claim.sub',plataforma::text,true);
+  perform set_config('request.jwt.claims','{"aal":"aal2"}',true);
   empresa:=public.criar_restaurante('Homologação','teste-'||plataforma);
   perform public.registrar_proprietario(dono,empresa,'Dono teste',dono||'@example.org');
   perform public.plataforma_salvar_contrato(empresa,80,0,10,false,15,'PIX',mes,'Teste');

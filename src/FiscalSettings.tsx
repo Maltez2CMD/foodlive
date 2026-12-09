@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Skeleton } from './Design';
 import { errorMessage } from './Comandas';
+import { ThermalReceipt } from './ThermalReceipt';
 
 const states = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 type FiscalSetup = { uf: string; emissor: string };
@@ -49,6 +50,7 @@ export function FiscalSettings({ db, restaurantId }: { db: SupabaseClient; resta
       <button disabled={busy}>{busy?'Salvando…':'Salvar configuração'}</button>
       {saved&&<p role="status">Configuração salva.</p>}
     </form>}
-    <p>No caixa, abra <strong>Pagamento → Comprovante não fiscal</strong> e selecione 58 ou 80 mm. Use a impressora de rede instalada neste computador.</p>
+    <p>A largura da bobina fica salva para este restaurante neste navegador. Escolha uma impressora instalada na janela de impressão.</p>
+    <ThermalReceipt restaurantId={restaurantId}><h3>FoodLive</h3><p>Teste de impressão térmica</p><p>DOCUMENTO NÃO FISCAL</p></ThermalReceipt>
   </section>;
 }

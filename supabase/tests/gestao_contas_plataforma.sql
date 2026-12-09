@@ -22,10 +22,31 @@ declare
   restaurante constant uuid := 'fa100000-0000-0000-0000-000000000001';
 begin
   perform set_config('request.jwt.claim.sub',gestor::text,true);
+  perform set_config('request.jwt.claims','{"aal":"aal1"}',true);
+  if public.estado_acesso()<>'MFA_OBRIGATORIO' or exists(select 1 from public.identidade()) then
+    raise exception 'Superadmin sem MFA teve acesso';
+  end if;
+  begin
+    perform public.criar_restaurante('Sem MFA','sem-mfa');
+    raise exception 'Operação administrativa aceitou AAL1';
+  exception when raise_exception then
+    if sqlerrm<>'Sem permissão' then raise; end if;
+  end;
+  perform set_config('request.jwt.claims','{"aal":"aal2"}',true);
+  for tentativa in 1..30 loop
+    if not public.limitar_provisionamento() then raise exception 'Bloqueio antes do limite'; end if;
+  end loop;
+  if public.limitar_provisionamento() then raise exception 'Limite de provisionamento excedido'; end if;
   perform public.registrar_proprietario(dono,restaurante,'Titular de teste','proprietario-contas@example.com');
   perform public.salvar_perfil_privado(restaurante,novo,'Novo garçom','GARCOM',true,'{}'::uuid[],'novo');
   perform public.salvar_perfil_privado(restaurante,historico,'Garçom com histórico','GARCOM',true,'{}'::uuid[],'historico');
 
+  perform set_config('request.jwt.claim.sub',dono::text,true);
+  perform public.salvar_perfil_privado(restaurante,novo,'Novo garçom','GARCOM',false,'{}'::uuid[],null);
+  perform set_config('request.jwt.claim.sub',novo::text,true);
+  if exists(select 1 from public.identidade()) or public.estado_acesso()<>'INATIVO' then
+    raise exception 'Sessão de funcionário desativado manteve acesso';
+  end if;
   perform set_config('request.jwt.claim.sub',dono::text,true);
   begin
     perform public.plataforma_excluir_usuario(novo,'novo','Teste de autorização');

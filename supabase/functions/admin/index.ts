@@ -1,8 +1,12 @@
 ﻿import { createClient } from 'npm:@supabase/supabase-js@2';
-const headers = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Content-Type':'application/json'};
+const headers = {'Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Content-Type':'application/json',Vary:'Origin'};
 Deno.serve(async req=>{
- const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
- if(req.method==='OPTIONS') return new Response(null,{headers});
+ const origin=req.headers.get('Origin');
+ const allowed=['https://foodlive-six.vercel.app',...(Deno.env.get('FOODLIVE_ALLOWED_ORIGINS')??'').split(',').map(value=>value.trim())];
+ const responseHeaders=origin&&allowed.includes(origin)?{...headers,'Access-Control-Allow-Origin':origin}:headers;
+ const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:responseHeaders});
+ if(origin&&!allowed.includes(origin))return reply({error:'Origem não autorizada'},403);
+ if(req.method==='OPTIONS') return new Response(null,{headers:responseHeaders});
  if(req.method!=='POST') return reply({error:'Método inválido'},405);
  try {
  const url=Deno.env.get('SUPABASE_URL')!, anon=Deno.env.get('SUPABASE_ANON_KEY')!, key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -10,6 +14,9 @@ Deno.serve(async req=>{
  const {data:{user},error:authError}=await caller.auth.getUser();
  const {data:identity,error}=await caller.rpc('identidade');
  if(authError||!user||error||identity?.[0]?.id!==user.id||identity?.[0]?.perfil!=='SUPER_ADMIN') return reply({error:'Sem permissão'},403);
+ const limit=await caller.rpc('limitar_provisionamento');
+ if(limit.error)return reply({error:'Tente novamente em instantes'},503);
+ if(!limit.data)return reply({error:'Limite de operações atingido. Tente novamente mais tarde.'},429);
  const {acao,anterior,motivo,usuario_id,restaurante_id,nome,email,senha}=await req.json();
  const admin=createClient(url,key,{auth:{persistSession:false}});
  if(acao==='redefinir_senha'){

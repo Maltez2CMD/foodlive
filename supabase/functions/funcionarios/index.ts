@@ -1,16 +1,20 @@
 ﻿import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const headers = {
-  'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Content-Type': 'application/json',
+  Vary: 'Origin',
 };
 const roles = ['GERENTE','GARCOM','COZINHA','BAR','BALCAO','CAIXA'];
 
 Deno.serve(async req => {
-  const reply = (body:unknown,status=200) => new Response(JSON.stringify(body),{status,headers});
-  if(req.method==='OPTIONS') return new Response(null,{headers});
+  const origin=req.headers.get('Origin');
+  const allowed=['https://foodlive-six.vercel.app',...(Deno.env.get('FOODLIVE_ALLOWED_ORIGINS')??'').split(',').map(value=>value.trim())];
+  const responseHeaders=origin&&allowed.includes(origin)?{...headers,'Access-Control-Allow-Origin':origin}:headers;
+  const reply = (body:unknown,status=200) => new Response(JSON.stringify(body),{status,headers:responseHeaders});
+  if(origin&&!allowed.includes(origin))return reply({error:'Origem não autorizada'},403);
+  if(req.method==='OPTIONS') return new Response(null,{headers:responseHeaders});
   if(req.method!=='POST') return reply({error:'Método inválido'},405);
   try {
     const url=Deno.env.get('SUPABASE_URL')!;
@@ -31,6 +35,9 @@ Deno.serve(async req => {
     if(funcionario_id){
       const {data:target,error}=await caller.rpc('autorizar_senha_privada',{p_id:funcionario_id});
       if(error||!target) return reply({error:'Conta indisponível'},404);
+      const limit=await caller.rpc('limitar_provisionamento');
+      if(limit.error)return reply({error:'Tente novamente em instantes'},503);
+      if(!limit.data)return reply({error:'Limite de operações atingido. Tente novamente mais tarde.'},429);
       const result=await admin.auth.admin.updateUserById(target,{password:senha});
       if(result.error) return reply({error:'O Supabase não aceitou a nova senha'},400);
       return reply({id:target});
@@ -55,6 +62,9 @@ Deno.serve(async req => {
         if(perfil==='GERENTE') return reply({error:'Gerentes não podem criar outros gerentes.'},403);
       }
     }
+    const limit=await caller.rpc('limitar_provisionamento');
+    if(limit.error)return reply({error:'Tente novamente em instantes'},503);
+    if(!limit.data)return reply({error:'Limite de operações atingido. Tente novamente mais tarde.'},429);
     const {data:account,error:createError}=await admin.auth.admin.createUser({
       email:login+'@'+restaurant.slug+'.interno',password:senha,email_confirm:true,
     });
@@ -75,12 +85,12 @@ Deno.serve(async req => {
       if(check.data)return reply({error:'A conta já tem um vínculo. Confira a equipe.'},409);
       if(!linkError.code||linkError.code.startsWith('PGRST0'))return reply({error:'Falha de conexão. Confira o vínculo no painel antes de repetir.'},503);
       const cleanup=await admin.auth.admin.deleteUser(account.user.id);
-      if(cleanup.error)console.error('Conta sem vínculo',account.user.id,cleanup.error.code);
+      if(cleanup.error)console.error('Falha ao remover conta sem vínculo',cleanup.error.code);
       return reply({error:linkError.message||'Não foi possível vincular o usuário. Confira o perfil e os setores.'},400);
     }
     return reply({id:account.user.id});
-  }catch(error){
-    console.error('Falha ao gerenciar funcionário',error instanceof Error?error.message:'erro desconhecido');
+  }catch{
+    console.error('Falha ao gerenciar funcionário');
     return reply({error:'Falha ao gerenciar a conta'},500);
   }
 });

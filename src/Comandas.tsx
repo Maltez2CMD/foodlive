@@ -26,11 +26,12 @@ export function newOperationId(){
 }
 
 type Table={id:string;nome:string;ativo:boolean;capacidade:number|null;ambiente:string|null;comanda:string|null;aberto_em:string|null;pagamento_solicitado_em:string|null;total:number|null;pago:number|null;pedidos_ativos:number;atendente:string|null};
+type ClosedTab={id:string;mesa_id:string;mesa:string;encerrado_em:string;cancelado_em:string|null;pago:number;atendente:string|null};
 type Item={id:string;nome:string;quantidade:number;preco:number;status:string;setor:string;direto_na_conta:boolean;observacoes:string|null;preparo_segundos?:number;adicionais:{nome:string;preco:number}[]};
 type Pedido={id:string;criado_em:string;atendente:string;itens:Item[]};
-type Payment={id:string;valor:number;forma:keyof typeof cashMethods;criado_em:string;estornado_em:string|null;motivo_estorno?:string};
+type Payment={id:string;valor:number;forma:keyof typeof cashMethods;criado_em:string;estornado_em:string|null;motivo_estorno?:string;dinheiro_entregue?:number|null};
 type Details={
-  comanda:{id:string;aberto_em:string;encerrado_em:string|null;pagamento_solicitado_em:string|null;clientes:number|null;desconto:number;servico:number}|null;
+  comanda:{id:string;aberto_em:string;encerrado_em:string|null;cancelado_em?:string|null;pagamento_solicitado_em:string|null;clientes:number|null;desconto:number;servico:number}|null;
   valores:{subtotal:number;total:number;pago:number;pendentes:number}|null;
   pedidos:Pedido[];pagamentos:Payment[];
   historico:{criado_em:string;acao:string;descricao:string;operador:string|null}[];
@@ -63,13 +64,15 @@ export function Drawer({title,children,onClose}:{title:string;children:ReactNode
   </dialog>;
 }
 
-export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onCreate}:{db:SupabaseClient;rid:string;restaurantName:string;canManage:boolean;onOrder:(id:string)=>void;initialTable?:string;onCreate:()=>void}){
+export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,initialTable,historyOnly=false}:{db:SupabaseClient;rid:string;restaurantName:string;canManage:boolean;canReceive:boolean;onOrder:(id:string)=>void;initialTable?:string;historyOnly?:boolean}){
   const [rows,setRows]=useState<Table[]>();
   const [selected,setSelected]=useState(initialTable??'');
   const [historical,setHistorical]=useState<string>();
   const [details,setDetails]=useState<Details>();
   const [tab,setTab]=useState<'Consumo'|'Pedidos'|'Histórico'|'Pagamento'>('Consumo');
   const [search,setSearch]=useState('');
+  const [closedTabs,setClosedTabs]=useState<ClosedTab[]>();
+  const [historyError,setHistoryError]=useState('');
   const [status,setStatus]=useState('');
   const [room,setRoom]=useState('');
   const [error,setError]=useState('');
@@ -80,6 +83,10 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
   const [now,setNow]=useState(Date.now());
   const [sound,setSound]=useState(false);
   const [action,setAction]=useState('');
+  const [staff,setStaff]=useState<{id:string;nome:string}[]>([]);
+  const [method,setMethod]=useState<keyof typeof cashMethods>('DINHEIRO');
+  const [paymentAmount,setPaymentAmount]=useState('');
+  const [cashTendered,setCashTendered]=useState('');
   const audio=useRef<AudioContext|null>(null);
   const previous=useRef<Set<string>|undefined>(undefined);
   const paymentKey=useRef('');
@@ -135,6 +142,16 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
     void refreshDetails();
   },[selected,historical,rid]);
   useEffect(()=>{if(selected&&!historical&&rows)void refreshDetails();},[rows]);
+  useEffect(()=>{
+    if(!historyOnly)return;
+    let current=true;
+    const timer=setTimeout(()=>{
+      void call(db,'historico_comandas',{p_busca:search.trim().replace(/^#/,'')}).then(data=>{
+        if(current){setClosedTabs(data??[]);setHistoryError('');}
+      }).catch(()=>{if(current)setHistoryError('Não foi possível consultar o histórico.');});
+    },180);
+    return ()=>{current=false;clearTimeout(timer);};
+  },[db,rid,historyOnly,search,rows]);
 
   function select(id:string){
     setMessage('');setHistorical(undefined);setTab('Consumo');setSelected(id);
@@ -160,24 +177,30 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
   function form(event:FormEvent<HTMLFormElement>,submit:(fields:FormData)=>void){
     event.preventDefault();submit(new FormData(event.currentTarget));
   }
-  const visible=(rows??[]).filter(row=>row.nome.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR'))&&
+  const visible=(rows??[]).filter(row=>[row.nome,row.comanda,row.atendente].join(' ').toLocaleLowerCase('pt-BR').includes(search.trim().replace(/^#/,'').toLocaleLowerCase('pt-BR'))&&
     (!status||kind(row)===status)&&(!room||row.ambiente===room));
   const rooms=[...new Set((rows??[]).map(row=>row.ambiente).filter(Boolean))] as string[];
   const lineItems=details?.pedidos.flatMap(order=>order.itens)??[];
 
   return <div className="tables-module">
-    <div className="page-title"><div><h1>Gestão de mesas</h1><p>Abra uma mesa para consultar consumo, pedidos e pagamentos.</p></div>
+    <div className="page-title"><div><h1>{historyOnly?'Histórico de comandas':'Comandas'}</h1></div>
       <div className="operation-actions">
         <span className="connection-badge" data-online={connection} role="status">{!navigator.onLine?'Sem internet':connection?'Tempo real conectado':'Atualização periódica'}</span>
-        {!sound&&<button className="ghost" onClick={()=>{audio.current??=new AudioContext();void audio.current.resume().then(()=>setSound(true)).catch(e=>setError(errorMessage(e)));}}>Ativar som</button>}
-        {canManage&&<button onClick={onCreate}>Nova mesa</button>}
+        {!historyOnly&&!sound&&<button className="ghost" onClick={()=>{audio.current??=new AudioContext();void audio.current.resume().then(()=>setSound(true)).catch(e=>setError(errorMessage(e)));}}>Ativar som</button>}
       </div>
     </div>
     {error&&<p className="notice" role="alert">{error} <button className="ghost" onClick={()=>void refresh().catch(e=>setError(errorMessage(e)))}>Tentar novamente</button></p>}
-    {!rows&&!error?<Skeleton label="Carregando mesas…"/>:rows&&<>
+    {historyOnly?<section className="report-card">
+      <label>Buscar comanda<input type="search" placeholder="Mesa, comanda ou atendente" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+      {historyError?<p className="notice" role="alert">{historyError}</p>:!closedTabs?<Skeleton label="Carregando histórico…"/>:
+        closedTabs.length?<ul className="admin-records">{closedTabs.map(entry=><li key={entry.id}>
+          <div><strong>{entry.mesa} · #{entry.id.slice(0,8)}</strong><p>{localTime(entry.encerrado_em)} · {entry.cancelado_em?'Cancelada':currency(entry.pago)}{entry.atendente?' · '+entry.atendente:''}</p></div>
+          <button className="ghost" disabled={!rows} onClick={()=>{select(entry.mesa_id);setHistorical(entry.id);setTab('Pagamento');}}>Consultar comanda</button>
+        </li>)}</ul>:<p className="admin-empty">Nenhuma comanda encontrada.</p>}
+    </section>:!rows&&!error?<Skeleton label="Carregando mesas…"/>:rows&&<>
       <dl className="kpi-grid table-kpis">{[ ['Total',rows.length],['Disponíveis',rows.filter(row=>kind(row)==='free').length],['Ocupadas',rows.filter(row=>row.comanda).length],['Aguardando pagamento',rows.filter(row=>kind(row)==='payment').length] ].map(([label,count])=><div className="kpi" key={label}><dt>{label}</dt><dd>{count}</dd></div>)}</dl>
       <div className="orders-toolbar table-filters">
-        <label>Buscar mesa<input type="search" placeholder="Nome ou número" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+        <label>Buscar comanda<input type="search" placeholder="Mesa, comanda ou atendente" value={search} onChange={e=>setSearch(e.target.value)}/></label>
         <label>Status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">Todos</option>{Object.entries(tableStatus).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
         {rooms.length>0&&<label>Ambiente<select value={room} onChange={e=>setRoom(e.target.value)}><option value="">Todos</option>{rooms.map(name=><option key={name}>{name}</option>)}</select></label>}
       </div>
@@ -195,15 +218,15 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
       {message&&<p role="status" className="access-success">{message}</p>}
       {!details?!detailError&&<Skeleton label="Consultando comanda…"/>:<>
         <div className="sheet-context">
-          <span className="table-state" data-state={kind(table)}>{historical?'Comanda encerrada':tableStatus[kind(table)]}</span>
+          <span className="table-state" data-state={kind(table)}>{historical?current?.cancelado_em?'Comanda cancelada':'Comanda encerrada':tableStatus[kind(table)]}</span>
           {current&&<p>Comanda #{current.id.slice(0,8)} · {localTime(current.aberto_em)}{open?' · '+minutes(current.aberto_em,now)+' min':''}
             {table.atendente&&!historical?' · '+table.atendente:''}{current.clientes?' · '+current.clientes+' clientes':''}</p>}
-          {historical&&<button className="ghost" onClick={()=>setHistorical(undefined)}>Voltar à comanda atual</button>}
+          {historical&&!historyOnly&&<button className="ghost" onClick={()=>setHistorical(undefined)}>Voltar à comanda atual</button>}
         </div>
         <nav className="task-nav sheet-tabs" aria-label="Detalhes da mesa">{(['Consumo','Pedidos','Histórico','Pagamento'] as const).map(name=><button className={tab===name?'':'ghost'} key={name} aria-pressed={tab===name} onClick={()=>{setTab(name);setAction('');}}>{name}</button>)}</nav>
         {!current&&tab!=='Histórico'&&<div className="admin-empty">
           {table.ativo?'Mesa sem comanda aberta.':'Mesa indisponível.'}
-          {table.ativo&&canManage&&<p><button disabled={busy} onClick={()=>execute(async()=>{await call(db,'abrir_atendimento',{p_mesa:table.id});},'Comanda aberta.')}>Abrir comanda</button></p>}
+          {table.ativo&&(canManage||canReceive)&&<p><button disabled={busy} onClick={()=>execute(async()=>{await call(db,'abrir_atendimento',{p_mesa:table.id});},'Comanda aberta.')}>Abrir comanda</button></p>}
         </div>}
         {current&&tab==='Consumo'&&<>
           {!lineItems.length&&<p className="admin-empty">Nenhum produto lançado nesta comanda.</p>}
@@ -229,12 +252,24 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
               <button type="button" className="ghost" disabled={busy} onClick={()=>setAction('')}>Voltar</button></div>
           </form>}
           {values&&<dl className="tab-totals"><div><dt>Subtotal</dt><dd>{currency(values.subtotal)}</dd></div><div><dt>Desconto</dt><dd>{currency(current.desconto)}</dd></div><div><dt>Serviço</dt><dd>{currency(current.servico)}</dd></div><div><dt>Total</dt><dd>{currency(values.total)}</dd></div></dl>}
-          {open&&canManage&&<div className="operation-actions">
+          {open&&(canManage||canReceive)&&<div className="operation-actions">
             <button disabled={busy||!!current.pagamento_solicitado_em} onClick={()=>onOrder(selected)}>Adicionar pedido</button>
+            <button className="ghost" disabled={busy} onClick={()=>execute(async()=>{
+              setStaff(await call(db,'garcons_para_transferencia',{})??[]);
+              setAction('responsavel');
+            },'')}>Trocar atendente</button>
             <button className="ghost" disabled={busy} onClick={()=>setAction(action==='transfer'?'':'transfer')}>Transferir mesa</button>
             <button className="ghost" disabled={busy} onClick={()=>setAction(action==='guests'?'':'guests')}>Clientes</button>
           </div>}
           {action==='transfer'&&<form className="sheet-form" onSubmit={e=>form(e,data=>operate('TRANSFERIR',{mesa_id:data.get('mesa')},'Comanda transferida.'))}><label>Mesa disponível<select name="mesa" required defaultValue=""><option value="">Selecione</option>{rows?.filter(t=>t.ativo&&!t.comanda).map(t=><option key={t.id} value={t.id}>{t.nome}</option>)}</select></label><button disabled={busy}>Confirmar transferência</button></form>}
+          {action==='responsavel'&&<form className="sheet-form" onSubmit={e=>form(e,data=>execute(async()=>{
+            await call(db,'transferir_responsavel',{p_comanda:current.id,p_garcom:data.get('garcom'),p_motivo:data.get('motivo')});
+            setAction('');
+          },'Atendente atualizado.'))}>
+            <label>Novo garçom<select name="garcom" defaultValue="" required><option value="">{staff.length?'Selecione':'Nenhum garçom ativo'}</option>{staff.map(user=><option key={user.id} value={user.id}>{user.nome}</option>)}</select></label>
+            <label>Motivo<input name="motivo" minLength={2} maxLength={240} required/></label>
+            <button disabled={busy||!staff.length}>Confirmar transferência</button>
+          </form>}
           {action==='guests'&&<form className="sheet-form" onSubmit={e=>form(e,data=>operate('CLIENTES',{clientes:Number(data.get('clientes'))}))}><label>Quantidade de clientes<input name="clientes" type="number" min="1" max="500" defaultValue={current.clientes??undefined} required/></label><button disabled={busy}>Salvar</button></form>}
         </>}
         {current&&tab==='Pedidos'&&<div className="sheet-order-list">
@@ -260,9 +295,14 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
           {open&&<div className="operation-actions">
             {!current.pagamento_solicitado_em?<button className="ghost" disabled={busy} onClick={()=>operate('SOLICITAR')}>Solicitar pagamento</button>:<button className="ghost" disabled={busy||Number(values.pago)>0} onClick={()=>operate('REABRIR')}>Reabrir para pedidos</button>}
             {canManage&&Number(values.pago)===0&&<button className="ghost" disabled={busy} onClick={()=>setAction(action==='ajuste'?'':'ajuste')}>Desconto e serviço</button>}
-            {balance>0&&<button disabled={busy||values.pendentes>0} onClick={()=>setAction('receber')}>Registrar pagamento</button>}
-            <button className="ghost" disabled={busy||balance>0||values.pendentes>0} onClick={()=>{if(window.confirm('Fechar esta comanda e liberar a mesa?'))execute(async()=>{await call(db,'encerrar_atendimento',{p_atendimento:current.id});setHistorical(current.id);},'Comanda fechada.');}}>Fechar comanda</button>
+            {canReceive&&balance>0&&<button disabled={busy||values.pendentes>0} onClick={()=>{setMethod('DINHEIRO');setPaymentAmount(balance.toFixed(2));setCashTendered('');setAction('receber');}}>Registrar pagamento</button>}
+            {canReceive&&<button className="ghost" disabled={busy||balance>0||values.pendentes>0} onClick={()=>{if(window.confirm('Fechar esta comanda e liberar a mesa?'))execute(async()=>{await call(db,'encerrar_atendimento',{p_atendimento:current.id});setHistorical(current.id);},'Comanda fechada.');}}>Fechar comanda</button>}
+            {canReceive&&Number(values.pago)===0&&lineItems.every(item=>['CANCELADO','RECUSADO'].includes(item.status))&&<button className="ghost" disabled={busy} onClick={()=>setAction('cancelar-comanda')}>Cancelar comanda</button>}
           </div>}
+          {action==='cancelar-comanda'&&<form className="sheet-form" onSubmit={e=>form(e,data=>execute(async()=>{
+            await call(db,'operar_comanda',{p_comanda:current.id,p_acao:'CANCELAR_COMANDA',p_dados:{motivo:data.get('motivo')}});
+            setHistorical(current.id);setAction('');
+          },'Comanda cancelada.'))}><label>Motivo<input name="motivo" required minLength={2} maxLength={240}/></label><button disabled={busy}>Confirmar cancelamento</button></form>}
           {open&&values.pendentes>0&&<p>Finalize os itens pendentes antes de receber ou fechar a conta.</p>}
           {action==='ajuste'&&<form className="sheet-form" onSubmit={e=>form(e,data=>operate('AJUSTAR',{desconto:Number(data.get('desconto')),servico:Number(data.get('servico'))}))}>
             <label>Desconto em reais<input name="desconto" type="number" min={0} max={values.subtotal} step=".01" defaultValue={current.desconto} required/></label>
@@ -270,24 +310,28 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
           </form>}
           {action==='receber'&&<form className="sheet-form" onSubmit={e=>form(e,data=>{
             const valor=Number(data.get('valor')), forma=String(data.get('forma'));
-            const signature=[current.id,valor,forma].join('/');
+            const dinheiro=forma==='DINHEIRO'&&cashTendered?Number(cashTendered):null;
+            const signature=[current.id,valor,forma,dinheiro].join('/');
             if(paymentSignature.current!==signature){paymentSignature.current=signature;paymentKey.current=newOperationId();}
             execute(async()=>{
-              await call(db,'receber_comanda',{p_id:paymentKey.current,p_comanda:current.id,p_valor:valor,p_forma:forma});
+              await call(db,'receber_comanda_v1',{p_id:paymentKey.current,p_comanda:current.id,p_valor:valor,p_forma:forma,p_dinheiro_entregue:dinheiro});
               paymentSignature.current='';setAction('');
             },'Pagamento registrado.');
           })}>
-            <label>Forma de pagamento<select name="forma">{Object.entries(cashMethods).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
-            <label>Valor recebido<input name="valor" type="number" min=".01" max={balance.toFixed(2)} step=".01" defaultValue={balance.toFixed(2)} required/></label>
+            <label>Forma de pagamento<select name="forma" value={method} onChange={e=>setMethod(e.target.value as typeof method)}>{Object.entries(cashMethods).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
+            <label>Valor a registrar<input name="valor" type="number" min=".01" max={balance.toFixed(2)} step=".01" value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)} required/></label>
+            {method==='DINHEIRO'&&<><label>Dinheiro entregue pelo cliente<input type="number" min={paymentAmount||'.01'} step=".01" value={cashTendered} onChange={e=>setCashTendered(e.target.value)}/></label>
+              {cashTendered&&<p>Troco {currency(Math.max(0,Number(cashTendered)-Number(paymentAmount)))}</p>}</>}
             <p>Para dividir a conta ou usar mais de uma forma, registre uma parte do saldo por vez.</p><button disabled={busy}>Confirmar recebimento</button>
           </form>}
           {action.startsWith('estorno:')&&<form className="sheet-form" onSubmit={e=>form(e,data=>{
             execute(async()=>{await call(db,'estornar_pagamento',{p_id:action.slice(8),p_motivo:String(data.get('motivo'))});setAction('');},'Pagamento estornado.');
           })}><label>Motivo do estorno<input name="motivo" minLength={2} maxLength={240} required/></label><button disabled={busy}>Confirmar estorno</button></form>}
-          <ThermalReceipt>
+          {canReceive&&!current.cancelado_em&&<ThermalReceipt key={current.id} restaurantId={rid} register={async(id,failed)=>await call(db,'registrar_impressao',{p_id:id,p_comanda:current.id,p_falha:failed})}>
             <h3>{restaurantName}</h3>
             <p><strong>DOCUMENTO NÃO FISCAL</strong></p>
             <p>{table.nome} · Comanda #{current.id.slice(0,8)}</p>
+            <p>Atendentes {Array.from(new Set(details.pedidos.map(order=>order.atendente))).join(', ')||table.atendente||'Sem pedidos'}</p>
             <p>{open?'Em aberto desde':'Encerrada em'} {localTime(current.encerrado_em??current.aberto_em)}</p>
             <hr/>
             {lineItems.filter(item=>!['CANCELADO','RECUSADO'].includes(item.status)).map(item=><p className="thermal-receipt-row" key={item.id}><span>{item.quantidade} × {item.nome}{item.adicionais.length>0&&<><br/>{item.adicionais.map(extra=>extra.nome).join(', ')}</>}</span><span>{currency(amount(item))}</span></p>)}
@@ -295,8 +339,8 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
             <p>Subtotal {currency(values.subtotal)} · Desconto {currency(current.desconto)} · Serviço {currency(current.servico)}</p>
             <p><strong>Total {currency(values.total)}</strong></p>
             <p>Recebido {currency(values.pago)} · Saldo {currency(balance)}</p>
-            {details.pagamentos.filter(payment=>!payment.estornado_em).map(payment=><p key={payment.id}>{cashMethods[payment.forma]} · {currency(payment.valor)}</p>)}
-          </ThermalReceipt>
+            {details.pagamentos.filter(payment=>!payment.estornado_em).map(payment=><p key={payment.id}>{cashMethods[payment.forma]} · {currency(payment.valor)}{payment.dinheiro_entregue!=null&&<> · Troco {currency(Number(payment.dinheiro_entregue)-Number(payment.valor))}</>}</p>)}
+          </ThermalReceipt>}
         </>}
       </>}
     </Drawer>}
