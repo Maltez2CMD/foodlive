@@ -1,7 +1,32 @@
 .qr-menu {max-width:65rem}
 .qr-menu .order-composing:not(:has(.order-entry-footer)) {padding-bottom:0}
-.qr-service-status {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.55rem;margin:.2rem 0 .75rem;padding:.65rem .75rem;border-radius:.85rem;background:var(--order-tint)}
+.qr-menu .order-entry header.qr-restaurant-header {
+  position:relative;
+  align-items:flex-start;
+  gap:.75rem;
+  margin:0 0 .85rem;
+  padding:clamp(1.15rem,4vw,2.3rem);
+  border:1px solid var(--line);
+  border-top:4px solid var(--primary);
+  border-radius:1.35rem;
+  background:var(--surface);
+  box-shadow:var(--shadow);
+}
+.qr-restaurant-title {flex:1;min-width:0}
+.qr-restaurant-title h1 {
+  max-width:23ch;
+  margin:0 0 .85rem;
+  color:var(--primary-ink);
+  font:700 clamp(2rem,5.2vw,3.9rem)/1.02 var(--font-display);
+  letter-spacing:-.055em;
+  text-wrap:balance;
+}
+.qr-restaurant-table {display:inline-flex;align-items:center;gap:.4rem;padding:.32rem .7rem;border-radius:999px;background:var(--surface-subtle);color:var(--muted);font-size:.82rem;font-weight:650;overflow-wrap:anywhere}
+.qr-restaurant-table svg {flex:none}
+.qr-restaurant-header .icon-button {border-color:var(--line);background:var(--surface-subtle)}
+.qr-service-status {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.65rem;margin:0 0 1rem;padding:.7rem .8rem;border-radius:1rem;background:var(--order-tint)}
 .qr-service-status p {flex:1 1 12rem;margin:0;font-size:.86rem;color:var(--order-ink)}
+.qr-service-status button.ghost {display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:44px;color:var(--order-ink)}
 .qr-menu .qr-product-description {margin:0;font-size:.8rem}
 .qr-menu .order-catalog[data-layout='list'] .order-product:not(:has(.order-product-quantity)) {grid-template-columns:minmax(0,1fr)}
 .qr-menu .order-catalog[data-layout='list'] .order-product:has(img):not(:has(.order-product-quantity)) {grid-template-columns:3rem minmax(0,1fr)}

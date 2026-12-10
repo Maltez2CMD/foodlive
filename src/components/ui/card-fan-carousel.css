@@ -32,10 +32,10 @@
   display: block;
   overflow: hidden;
   aspect-ratio: 3 / 4;
-  background: #bcaef4;
-  border: 2px solid #f7f3ff;
+  background: var(--primary-light);
+  border: 2px solid var(--surface);
   border-radius: clamp(.55rem, 3cqw, 1rem);
-  box-shadow: 0 .45rem 1.2rem #2a1b5336;
+  box-shadow: var(--shadow-raised);
 }
 
 .card-fan .card-fan-image img {
@@ -51,7 +51,7 @@
   align-items: center;
   justify-content: center;
   gap: .75rem;
-  color: #47396c;
+  color: var(--muted);
   font-size: .8rem;
   font-variant-numeric: tabular-nums;
 }
@@ -62,15 +62,15 @@
   width: 2.5rem;
   height: 2.5rem;
   padding: 0;
-  border: 1px solid #58468a55;
+  border: 1px solid var(--line);
   border-radius: 50%;
-  background: #ffffff63;
-  color: #30224f;
+  background: var(--surface);
+  color: var(--primary-ink);
 }
 
-.card-fan-controls button:hover { background: #fff; }
+.card-fan-controls button:hover { background: var(--primary-light); }
 .card-fan-controls button:first-child svg { transform: rotate(180deg); }
-.card-fan-controls button:focus-visible, .card-fan-image:focus-visible { outline: 2px solid #504198; outline-offset: 3px; }
+.card-fan-controls button:focus-visible, .card-fan-image:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 
 .card-fan-visually-hidden {
   position: absolute;

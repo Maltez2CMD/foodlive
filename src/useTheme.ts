@@ -7,7 +7,8 @@ export function useTheme() {
   });
   useLayoutEffect(()=>{
     document.documentElement.dataset.theme=theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#101010':'#f5f5f5');
+    const background=getComputedStyle(document.documentElement).getPropertyValue('--background').trim();
+    if(background)document.querySelector('meta[name="theme-color"]')?.setAttribute('content',background);
     try { localStorage.setItem('foodlive-theme',theme); } catch { /* Theme remains available for this visit. */ }
   },[theme]);
   return {theme,toggleTheme:()=>setTheme(current=>current==='dark'?'light':'dark')};

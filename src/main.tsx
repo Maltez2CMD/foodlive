@@ -1,6 +1,6 @@
 import { SlidingTabs, TextState } from './Motion';
 ﻿import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { CSSProperties, FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
 import type { Session } from '@supabase/supabase-js';
@@ -366,9 +366,10 @@ function App() {
     const teamEntry=!!teamSlug&&mode==='team';
     return <div className={showGallery?'private-login private-login-gallery':teamEntry?'private-login team-entry':'private-login'}>
       {!teamEntry&&<section className="private-login-hero">
-        <div className="login-brand"><img src="/icon-192.png" alt="" width="44" height="44"/>FoodLive</div>
-        <h1>Operação do restaurante</h1>
-        <p>Atendimento, pedidos e produção em um só sistema.</p>
+        <h1 className={showGallery?'login-wordmark login-wordmark-enter':'login-wordmark'} aria-label="FoodLive">
+          <span aria-hidden="true">{Array.from('FoodLive', (letter, index)=><span key={index} style={{'--letter-index':index} as CSSProperties}>{letter}</span>)}</span>
+        </h1>
+        <p>Mesas, pedidos, produção e caixa em um só lugar.</p>
         {showGallery ? <CardFanCarousel cards={loginGallery} /> : <div className="login-workflow" aria-label="Fluxo de operação">
           <span><Icon name="tables"/>Mesa</span><Icon name="chevron" size={14}/>
           <span><Icon name="orders"/>Pedido</span><Icon name="chevron" size={14}/>

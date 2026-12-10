@@ -6,28 +6,39 @@
   font-family: Inter, system-ui, sans-serif;
 }
 
-.private-login-gallery .private-login-hero {
-  padding: clamp(1.1rem, 4vw, 3rem);
-  background: var(--surface-subtle);
+.private-login .private-login-hero {
+  padding: clamp(1.25rem, 4vw, 3rem);
+  border-top: 4px solid var(--primary);
+  background: linear-gradient(155deg, var(--primary-light), var(--surface-subtle) 68%);
+}
+
+.private-login-hero h1.login-wordmark {
+  max-width: none;
+  margin: 0 0 .55rem;
+  font: 700 clamp(2.85rem, 7vw, 5.4rem)/1 var(--font-display);
+  letter-spacing: -.07em;
+  white-space: nowrap;
   color: var(--foreground);
 }
 
-.private-login-gallery .login-brand { font-weight: 550; }
-.private-login-gallery .login-brand img { width: 2.25rem; height: 2.25rem; }
+.login-wordmark > span > span { display: inline-block; }
+.login-wordmark > span > span:nth-child(n+5) { color: var(--primary-ink); }
 
-.private-login-gallery .private-login-hero h1 {
-  max-width: 16ch;
-  margin: clamp(.75rem, 2vw, 1.5rem) 0 .4rem;
-  font-size: clamp(1.85rem, 4.2vw, 3.65rem);
-  font-weight: 500;
-  letter-spacing: -.055em;
-  line-height: 1.02;
+@media (prefers-reduced-motion: no-preference) {
+  .login-wordmark-enter > span > span {
+    animation: login-letter-in 380ms cubic-bezier(.22, 1, .36, 1) both;
+    animation-delay: calc(var(--letter-index) * 65ms);
+  }
+  @keyframes login-letter-in {
+    from { opacity: 0; translate: 0 .24em; }
+    to { opacity: 1; translate: 0 0; }
+  }
 }
 
-.private-login-gallery .private-login-hero p {
+.private-login .private-login-hero p:first-of-type {
   color: var(--muted);
-  font-size: .95rem;
-  font-weight: 400;
+  font-size: 1rem;
+  font-weight: 500;
   letter-spacing: -.01em;
 }
 
@@ -36,7 +47,7 @@
   color: var(--foreground);
 }
 
-.private-login-gallery .login-heading h2 { font-weight: 500; }
+.private-login-gallery .login-heading h2 { font-weight: 700; }
 .private-login-gallery .private-login-card > p { color: var(--muted); }
 .private-login-gallery .private-login-card :is(input, label) { color: var(--foreground); }
 .private-login-gallery .private-login-card input { border-radius: .9rem; }
@@ -47,10 +58,10 @@
   color: var(--on-primary);
 }
 .private-login-gallery .private-login-card form > button:last-child:hover { background: var(--primary-hover); }
-.private-login-gallery .private-login-card :is(input, button):focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.private-login-gallery .private-login-card :is(input, button):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 
 @media (min-width: 48rem) {
-  .private-login.private-login-gallery { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .private-login.private-login-gallery { grid-template-columns: minmax(0, 1.13fr) minmax(0, 1fr); }
 }
 .private-login.team-entry {min-height:0;grid-template-columns:minmax(0,1fr);max-width:27rem;margin-block:clamp(1rem,6vw,3rem);}
 .team-entry .private-login-card {padding:clamp(1.15rem,5vw,2rem);}

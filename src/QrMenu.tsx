@@ -167,14 +167,14 @@ export default function QrMenu({db,token}:{db:SupabaseClient;token:string}) {
     {failed?<><p role="alert">{message}</p><button type="button" onClick={()=>run(load)}>Tentar novamente</button></>:
       menu===undefined?<p role="status">Carregando cardápio…</p>:
       !menu||mesa===null?<h1>Cardápio indisponível</h1>:<>
-        <header className="order-entry-header"><div className="order-entry-title"><h1>{menu.restaurante}</h1><div className="order-entry-meta"><small>{menu.mesa}</small></div></div>
+        <header className="order-entry-header qr-restaurant-header"><div className="qr-restaurant-title"><h1>{menu.restaurante}</h1><span className="qr-restaurant-table"><Icon name="tables" size={15}/>{menu.mesa}</span></div>
           <ThemeButton theme={theme} toggle={toggleTheme}/>
         </header>
         {mesa?.plano==='PDV'&&<div className="qr-service-status">
           <p>{canOrder?'Monte seu pedido. A equipe confirma antes de enviar à cozinha.':'Para fazer seu pedido, chame o garçom. Ele pode verificar o atendimento da mesa.'}</p>
           {mesa?.plano==='PDV'&&<button type="button" className="ghost" disabled={busy} onClick={()=>run(async()=>{
             const called=await call(db,'qr_chamar',{p_token:token});setMessage(called?'Garçom chamado.':'A mesa já chamou o garçom.');
-          })}>Chamar garçom</button>}
+          })}><Icon name="bell" size={17}/>Chamar garçom</button>}
         </div>}
         {message&&!review&&<p role="status" className="notice">{message}</p>}
         <div className="order-entry-tools">
@@ -192,7 +192,7 @@ export default function QrMenu({db,token}:{db:SupabaseClient;token:string}) {
         <div className="order-catalog" data-layout={layout}>{visibleProducts.map(p=>{
           const selected=cart.filter(item=>item.produto_id===p.id);
           const quantity=selected.reduce((sum,item)=>sum+item.quantidade,0);
-          return <article key={p.id} className="order-product">
+          return <article key={p.id} className="order-product" data-selected={quantity>0}>
             <div className="order-product-photo" aria-hidden="true">{p.foto&&photos[p.foto]?<img src={photos[p.foto]} alt="" loading="lazy" decoding="async"/>:<Icon name="menu" size={26}/>}</div>
             <div className="order-product-name"><h3>{canOrder?<button type="button" className="text-button order-product-note" aria-label={p.nome+' · Observações e adicionais'} disabled={!editable} onClick={()=>choose(p,selected.at(-1))}>{p.nome}</button>:p.nome}</h3>
               {p.descricao&&<p className="qr-product-description">{p.descricao}</p>}<strong>{currency(p.preco)}</strong>

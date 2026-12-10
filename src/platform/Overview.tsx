@@ -8,7 +8,7 @@ export function PlatformOverview({db}:{db:SupabaseClient}){
   const [status,setStatus]=useState('');
   const {data,error,loading}=useRpc<Summary>(db,'plataforma_resumo',{p_mes:month+'-01',p_ativo:status?status==='ativo':null});
   if(loading)return <Skeleton label="Carregando indicadores da plataforma…"/>;
-  return <section className="admin-suite"><div className="admin-title"><div><h1>Visão geral</h1><p>Indicadores administrativos e financeiros do FoodLive.</p></div></div>
+  return <section className="admin-suite platform-overview"><div className="admin-title"><div><h1>Visão geral</h1><p>Indicadores administrativos e financeiros do FoodLive.</p></div></div>
     <div className="admin-filters"><label>Competência<input type="month" value={month} onChange={e=>{if(e.target.value)setMonth(e.target.value);}}/></label><label>Acesso atual<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">Todos</option><option value="ativo">Ativo</option><option value="suspenso">Suspenso</option></select></label></div>
     {error&&<Notice>{error}</Notice>}{data&&<>
       <Metrics items={[
