@@ -4,6 +4,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { BottomSheet } from './BottomSheet';
 import { call, currency, errorMessage, newOperationId } from './Comandas';
 import { focusForm } from './formFocus';
+import { Icon, ThemeButton } from './Design';
+import { useTheme } from './useTheme';
 import './qr.css';
 
 type Option={id:string;nome:string;preco:number};
@@ -20,6 +22,7 @@ const normalize=(text:string)=>text.normalize('NFD').replace(/\p{M}/gu,'').toLow
 const amount=(line:Line)=>line.quantidade*(Number(line.preco)+line.adicionais.reduce((sum,o)=>sum+Number(o.preco),0));
 
 export default function QrMenu({db,token}:{db:SupabaseClient;token:string}) {
+  const {theme,toggleTheme}=useTheme();
   const storageKey='foodlive-qr-'+token;
   const [client]=useState(()=>{
     try {
@@ -38,6 +41,7 @@ export default function QrMenu({db,token}:{db:SupabaseClient;token:string}) {
   const [statuses,setStatuses]=useState<Status[]>([]);
   const [category,setCategory]=useState('');
   const [search,setSearch]=useState('');
+  const [layout,setLayout]=useState<'cards'|'list'>('cards');
   const [cart,setCart]=useState<Line[]>(attempt?.itens??[]);
   const [product,setProduct]=useState<Product>();
   const [editing,setEditing]=useState<Line>();
@@ -97,6 +101,24 @@ export default function QrMenu({db,token}:{db:SupabaseClient;token:string}) {
   function choose(next:Product,line?:Line){
     setProduct(next);setEditing(line);setFormError('');
   }
+  function add(next:Product){
+    if(!editable||!session)return;
+    if(next.grupos.length){choose(next);return;}
+    cartSession.current=session;
+    setCart(previous=>{
+      const existing=previous.find(item=>item.produto_id===next.id&&item.preco===next.preco&&!item.observacoes&&!item.adicionais.length&&item.quantidade<99);
+      return existing?previous.map(item=>item.id===existing.id?{...item,quantidade:item.quantidade+1}:item):[
+        ...previous,{id:newOperationId(),produto_id:next.id,nome:next.nome,preco:next.preco,quantidade:1,observacoes:'',adicionais:[]},
+      ];
+    });
+  }
+  function remove(id:string){
+    setCart(previous=>{
+      const line=[...previous].reverse().find(item=>item.produto_id===id);
+      if(!line)return previous;
+      return line.quantidade===1?previous.filter(item=>item.id!==line.id):previous.map(item=>item.id===line.id?{...item,quantidade:item.quantidade-1}:item);
+    });
+  }
   function saveLine(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(!product||!editable||!session)return;
@@ -141,33 +163,52 @@ export default function QrMenu({db,token}:{db:SupabaseClient;token:string}) {
       void update().catch(()=>{});
     });
   }
-  return <main className="qr-menu">
+  return <main className="qr-menu"><div className="operation order-composing"><div className="order-entry">
     {failed?<><p role="alert">{message}</p><button type="button" onClick={()=>run(load)}>Tentar novamente</button></>:
       menu===undefined?<p role="status">Carregando cardápio…</p>:
       !menu||mesa===null?<h1>Cardápio indisponível</h1>:<>
-        <header className="qr-heading"><div><h1>{menu.restaurante}</h1><p>{menu.mesa}</p></div>
+        <header className="order-entry-header"><div className="order-entry-title"><h1>{menu.restaurante}</h1><div className="order-entry-meta"><small>{menu.mesa}</small></div></div>
+          <ThemeButton theme={theme} toggle={toggleTheme}/>
+        </header>
+        {mesa?.plano==='PDV'&&<div className="qr-service-status">
+          <p>{canOrder?'Monte seu pedido. A equipe confirma antes de enviar à cozinha.':'Para fazer seu pedido, chame o garçom. Ele pode verificar o atendimento da mesa.'}</p>
           {mesa?.plano==='PDV'&&<button type="button" className="ghost" disabled={busy} onClick={()=>run(async()=>{
             const called=await call(db,'qr_chamar',{p_token:token});setMessage(called?'Garçom chamado.':'A mesa já chamou o garçom.');
           })}>Chamar garçom</button>}
-        </header>
+        </div>}
         {message&&!review&&<p role="status" className="notice">{message}</p>}
-        <input type="search" aria-label="Buscar produto" placeholder="Buscar produto" value={search} onChange={event=>setSearch(event.target.value)}/>
-        <nav className="qr-categories" aria-label="Categorias">
-          {[{id:'',nome:'Todos'},...menu.categorias].map(c=><button key={c.id} className={category===c.id?'':'ghost'} aria-pressed={category===c.id} onClick={()=>setCategory(c.id)}>{c.nome}</button>)}
+        <div className="order-entry-tools">
+          <label className="order-entry-search"><Icon name="search"/><input type="search" aria-label="Buscar produto" placeholder="Buscar produto" value={search} onChange={event=>setSearch(event.target.value)}/></label>
+          <div className="order-entry-layout" role="group" aria-label="Visualização do cardápio">
+            <button type="button" className="ghost icon-button" aria-label="Cartões" aria-pressed={layout==='cards'} onClick={()=>setLayout('cards')}><Icon name="tables"/></button>
+            <button type="button" className="ghost icon-button" aria-label="Lista compacta" aria-pressed={layout==='list'} onClick={()=>setLayout('list')}><Icon name="list"/></button>
+          </div>
+        </div>
+        <nav className="order-entry-categories" aria-label="Categorias">
+          {[{id:'',nome:'Todos'},...menu.categorias].map(c=><button key={c.id} className="ghost" aria-pressed={category===c.id} onClick={()=>setCategory(c.id)}>{c.nome}</button>)}
         </nav>
+        <div className="order-catalog-heading"><h2>Cardápio</h2><span>{visibleProducts.length} {visibleProducts.length===1?'produto':'produtos'}</span></div>
         {!visibleProducts.length&&<p>Nenhum produto disponível neste filtro.</p>}
-        <div className="qr-products">{visibleProducts.map(p=>
-          <article key={p.id}>
-            {p.foto&&photos[p.foto]&&<img src={photos[p.foto]} alt="" loading="lazy"/>}
-            <h2>{p.nome}</h2>{p.descricao&&<p>{p.descricao}</p>}<strong>{currency(p.preco)}</strong>
-            {canOrder&&<button type="button" disabled={!editable} aria-label={'Adicionar '+p.nome} onClick={()=>choose(p)}>Adicionar</button>}
-          </article>)}</div>
+        <div className="order-catalog" data-layout={layout}>{visibleProducts.map(p=>{
+          const selected=cart.filter(item=>item.produto_id===p.id);
+          const quantity=selected.reduce((sum,item)=>sum+item.quantidade,0);
+          return <article key={p.id} className="order-product">
+            <div className="order-product-photo" aria-hidden="true">{p.foto&&photos[p.foto]?<img src={photos[p.foto]} alt="" loading="lazy" decoding="async"/>:<Icon name="menu" size={26}/>}</div>
+            <div className="order-product-name"><h3>{canOrder?<button type="button" className="text-button order-product-note" aria-label={p.nome+' · Observações e adicionais'} disabled={!editable} onClick={()=>choose(p,selected.at(-1))}>{p.nome}</button>:p.nome}</h3>
+              {p.descricao&&<p className="qr-product-description">{p.descricao}</p>}<strong>{currency(p.preco)}</strong>
+            </div>
+            {canOrder&&<div className="order-product-quantity"><button type="button" className="ghost" disabled={!editable||!quantity} aria-label={'Diminuir '+p.nome} onClick={()=>remove(p.id)}>−</button>
+              <output aria-label={'Quantidade de '+p.nome}>{quantity}</output>
+              <button type="button" disabled={!editable} aria-label={'Adicionar '+p.nome} onClick={()=>add(p)}>+</button></div>}
+          </article>;
+        })}</div>
         {statuses.length>0&&<details className="qr-history"><summary>Minhas solicitações</summary>
           <ul>{statuses.map(status=><li key={status.id}><strong>{labels[status.situacao]}</strong> · {new Date(status.criado_em).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</li>)}</ul>
         </details>}
-        {(canOrder||cart.length>0||attempt)&&<div className="qr-cart-footer"><div>{count} {count===1?'item':'itens'} · <strong>{currency(total)}</strong></div>
-          <button type="button" disabled={!count&&!attempt} onClick={()=>{setReview(true);setMessage('');}}>Revisar pedido</button>
-        </div>}
+        {(canOrder||cart.length>0||attempt)&&<div className="order-entry-footer"><div className="order-entry-footer-inner">
+          <div className="order-entry-subtotal" aria-live="polite"><div><span>{count} {count===1?'item selecionado':'itens selecionados'}</span><strong>{currency(total)}</strong></div><Icon name="cart" size={24}/></div>
+          <button type="button" aria-haspopup="dialog" disabled={!count&&!attempt} onClick={()=>{setReview(true);setMessage('');}}>Revisar pedido <Icon name="chevron"/></button>
+        </div></div>}
         {(product||review)&&<BottomSheet title={product?.nome??'Revisar pedido'} onClose={()=>{if(!busy){setProduct(undefined);setReview(false);}}}>
           {product?<form ref={focusForm} key={editing?.id??product.id} onSubmit={saveLine}>
             {formError&&<p role="alert">{formError}</p>}
@@ -202,5 +243,5 @@ export default function QrMenu({db,token}:{db:SupabaseClient;token:string}) {
           </>}
         </BottomSheet>}
       </>}
-  </main>;
+  </div></div></main>;
 }
