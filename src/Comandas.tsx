@@ -384,19 +384,28 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
             execute(async()=>{await call(db,'estornar_pagamento',{p_id:action.slice(8),p_motivo:String(data.get('motivo'))});setAction('');},'Pagamento estornado.');
           })}><label>Motivo do estorno<input name="motivo" minLength={2} maxLength={240} required/></label><button disabled={busy}>Confirmar estorno</button></form>}
           {canReceive&&values.pendentes===0&&!current.cancelado_em&&(open?lineItems.length>0:balance===0)&&<ThermalReceipt key={current.id+String(open)} restaurantId={rid} label={open?'Imprimir conferência da conta':'Comprovante não fiscal'} register={async(id,failed)=>await call(db,'registrar_impressao',{p_id:id,p_comanda:current.id,p_falha:failed})}>
-            <h3>{restaurantName}</h3>
-            <p><strong>DOCUMENTO NÃO FISCAL</strong></p>
-            {open&&<p>Conferência da conta · Pagamento em aberto</p>}
+            <div className="thermal-receipt-header">
+              <h3>{restaurantName}</h3>
+              <p>{open?'Conferência da conta':'Comprovante de pagamento'}</p>
+              <p>DOCUMENTO NÃO FISCAL</p>
+            </div>
             <p>{table.nome} · Comanda #{current.id.slice(0,8)}</p>
             <p>Atendentes {Array.from(new Set(details.pedidos.map(order=>order.atendente))).join(', ')||table.atendente||'Sem pedidos'}</p>
             <p>{open?'Em aberto desde':'Encerrada em'} {localTime(current.encerrado_em??current.aberto_em)}</p>
             <hr/>
+            <p className="thermal-receipt-row"><strong>Itens</strong><strong>Valor</strong></p>
             {lineItems.filter(item=>!['CANCELADO','RECUSADO'].includes(item.status)).map(item=><p className="thermal-receipt-row" key={item.id}><span>{item.quantidade} × {item.nome}{item.adicionais.length>0&&<><br/>{item.adicionais.map(extra=>extra.nome).join(', ')}</>}</span><span>{currency(amount(item))}</span></p>)}
             <hr/>
-            <p>Subtotal {currency(values.subtotal)} · Desconto {currency(current.desconto)} · Serviço {currency(current.servico)}</p>
-            <p><strong>Total {currency(values.total)}</strong></p>
-            <p>Recebido {currency(values.pago)} · {open?'A pagar':'Saldo'} {currency(balance)}</p>
-            {details.pagamentos.filter(payment=>!payment.estornado_em).map(payment=><p key={payment.id}>{cashMethods[payment.forma]} · {currency(payment.valor)}{payment.dinheiro_entregue!=null&&<> · Troco {currency(Number(payment.dinheiro_entregue)-Number(payment.valor))}</>}</p>)}
+            <p className="thermal-receipt-row"><span>Subtotal</span><span>{currency(values.subtotal)}</span></p>
+            {Number(current.desconto)>0&&<p className="thermal-receipt-row"><span>Desconto</span><span>− {currency(current.desconto)}</span></p>}
+            {Number(current.servico)>0&&<p className="thermal-receipt-row"><span>Serviço</span><span>{currency(current.servico)}</span></p>}
+            <p className="thermal-receipt-row thermal-receipt-total"><span>Total</span><span>{currency(values.total)}</span></p>
+            {details.pagamentos.filter(payment=>!payment.estornado_em).map(payment=><div key={payment.id}>
+              <p className="thermal-receipt-row"><span>{cashMethods[payment.forma]}</span><span>{currency(payment.valor)}</span></p>
+              {payment.dinheiro_entregue!=null&&<p className="thermal-receipt-row"><span>Troco</span><span>{currency(Number(payment.dinheiro_entregue)-Number(payment.valor))}</span></p>}
+            </div>)}
+            <p className="thermal-receipt-row"><span>Recebido</span><span>{currency(values.pago)}</span></p>
+            <p className="thermal-receipt-row thermal-receipt-total"><span>{open?'A pagar':'Saldo'}</span><span>{currency(balance)}</span></p>
           </ThermalReceipt>}
         </section>}
       </>}

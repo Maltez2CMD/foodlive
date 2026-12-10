@@ -51,6 +51,6 @@ export function FiscalSettings({ db, restaurantId }: { db: SupabaseClient; resta
       {saved&&<p role="status">Configuração salva.</p>}
     </form>}
     <p>A largura da bobina fica salva para este restaurante neste navegador. Escolha uma impressora instalada na janela de impressão.</p>
-    <ThermalReceipt restaurantId={restaurantId}><h3>FoodLive</h3><p>Teste de impressão térmica</p><p>DOCUMENTO NÃO FISCAL</p></ThermalReceipt>
+    <ThermalReceipt restaurantId={restaurantId}><div className="thermal-receipt-header"><h3>Teste de impressão térmica</h3><p>DOCUMENTO NÃO FISCAL</p></div></ThermalReceipt>
   </section>;
 }

@@ -1,0 +1,32 @@
+.thermal-receipt {
+  box-sizing:border-box;
+  max-width:24rem;
+  margin:.7rem 0;
+  padding:1rem;
+  border:1px solid #d4d4d4;
+  border-radius:.8rem;
+  background:#fff;
+  color:#181818;
+  font: .9rem/1.35 system-ui,sans-serif;
+}
+.thermal-receipt p,.thermal-receipt h3 {margin:0 0 .34em;color:inherit;overflow-wrap:anywhere}
+.thermal-receipt h3 {font-size:1.12em}
+.thermal-receipt-brand {
+  text-align:center;
+  font-size:2em;
+  font-weight:850;
+  line-height:1.15;
+  letter-spacing:-.06em;
+  margin:0 0 .35em;
+}
+.thermal-receipt-brand span {color:#a11832}
+.thermal-receipt-header,.thermal-receipt-copy {text-align:center}
+.thermal-receipt-header p:first-of-type {font-weight:700;font-size:.93em}
+.thermal-receipt-row {display:flex;justify-content:space-between;gap:.55em;break-inside:avoid}
+.thermal-receipt-row > :last-child:not(:first-child) {flex:none;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.thermal-receipt hr {margin:.55em 0;border:0;border-top:1px dashed currentColor}
+.thermal-receipt-total {padding:.26em 0;font-size:1.16em;font-weight:750}
+.thermal-receipt-copy {font-weight:700}
+@media print {
+  .thermal-receipt-brand span {color:inherit}
+}

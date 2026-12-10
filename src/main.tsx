@@ -19,6 +19,7 @@ import { AppShell, Icon, PasswordInput, Skeleton, ThemeButton } from './Design';
 import type { Destination } from './Design';
 import { Dashboard } from './Dashboard';
 import { DailySales } from './DailySales';
+import { TeamPerformance } from './TeamPerformance';
 import { Tables } from './Comandas';
 import { CashDesk } from './CashDesk';
 import { PlatformMfa } from './PlatformMfa';
@@ -268,6 +269,7 @@ function App() {
       {id:'tables',label:'Comandas',icon:'tables',group:'Restaurante'},
       {id:'products',label:'Cardápio',icon:'menu',group:'Restaurante'},
       ...(canManageTeam?[{id:'staff',label:'Funcionários',icon:'people' as const,group:'Restaurante'}]:[]),
+      ...(owner?[{id:'team-performance',label:'Desempenho da equipe',icon:'chart' as const,group:'Restaurante'}]:[]),
       {id:'sales',label:'Vendas',icon:'chart',group:'Restaurante'},
     ] as Destination[]:[]),
     ...(cash?[
@@ -404,6 +406,7 @@ function App() {
               <Dashboard db={db} rid={restaurant.id} timezone={restaurant.fuso??'America/Sao_Paulo'} onTable={id=>{setSelectedTable(id);navigate('tables');}}/>
             </>}
             {workspace==='sales'&&manager&&<DailySales key={restaurant.id} db={db} rid={restaurant.id} timezone={restaurant.fuso??'America/Sao_Paulo'}/>}
+            {workspace==='team-performance'&&owner&&!basic&&<TeamPerformance key={restaurant.id} db={db} rid={restaurant.id} timezone={restaurant.fuso??'America/Sao_Paulo'}/>}
             {workspace==='staff'&&canManageTeam&&<AccessManagement key={restaurant.id} db={db} restaurant={restaurant} owners={[]} onChange={reload}
               actorRole={i.perfil as 'PROPRIETARIO'|'GERENTE'} canManageTeam={canManageTeam}/>}
             {canReceive&&workspace==='cash'&&<CashDesk db={db} rid={restaurant.id} onTables={id=>{setSelectedTable(id??'');navigate('tables');}}/>}

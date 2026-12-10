@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import './thermal-receipt.css';
+import receiptStyles from './thermal-receipt.css?inline';
 
 const paperKey=(restaurantId:string)=>'foodlive-thermal-paper/'+restaurantId;
 
@@ -38,14 +40,20 @@ export function ThermalReceipt({ children,restaurantId='plataforma',register,lab
       target.title = 'FoodLive · Comprovante não fiscal';
       target.documentElement.lang = 'pt-BR';
       const style = target.createElement('style');
-      style.textContent = `@page {margin:0} body { margin:0; padding:2mm; box-sizing:border-box;
-        width:${paper === '58' ? 48 : 72}mm; color:#000; background:#fff; font:10pt/1.3 sans-serif; }
-        h3 {font-size:12pt} h3,p { margin:0 0 2mm; overflow-wrap:anywhere; }
-        .thermal-receipt-row { display:flex; justify-content:space-between; gap:2mm; break-inside:avoid; }
-        .thermal-receipt-row span:last-child {white-space:nowrap} hr {border:0;border-top:1px dashed #000;}`;
+      style.textContent = `${receiptStyles}
+        @page {margin:0}
+        body {margin:0;width:${paper === '58' ? 48 : 72}mm}
+        .thermal-receipt {max-width:none;margin:0;border:0;border-radius:0;padding:1.5mm;font:8.5pt/1.3 Arial,sans-serif}
+        .thermal-receipt-brand {font-size:18pt}`;
       target.head.append(style);
-      if(secondCopy){const copy=target.createElement('p');copy.textContent='SEGUNDA VIA';target.body.append(copy);}
-      target.body.append(target.importNode(receipt.current, true));
+      const printed = target.importNode(receipt.current, true);
+      if(secondCopy){
+        const copy=target.createElement('p');
+        copy.className='thermal-receipt-copy';
+        copy.textContent='SEGUNDA VIA';
+        printed.prepend(copy);
+      }
+      target.body.append(printed);
       printer.addEventListener('afterprint', () => frame.remove(), { once: true });
       printer.print();
     } catch {
@@ -58,7 +66,10 @@ export function ThermalReceipt({ children,restaurantId='plataforma',register,lab
   }
 
   return <details className="receipt"><summary>{label??(register?'Comprovante não fiscal':'Impressão de teste')}</summary>
-    <div ref={receipt}>{children}</div>
+    <div className="thermal-receipt" ref={receipt}>
+      <div className="thermal-receipt-brand">Food<span>Live</span></div>
+      {children}
+    </div>
     <div className="operation-actions">
       <label>Papel térmico<select value={paper} onChange={event => {
         setPaper(event.target.value);
