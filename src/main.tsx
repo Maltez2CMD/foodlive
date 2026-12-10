@@ -1,3 +1,4 @@
+import { SlidingTabs, TextState } from './Motion';
 ﻿import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -273,7 +274,7 @@ function App() {
   const profileMenu=useRef<HTMLDetailsElement>(null);
   const profile=session&&<details className="profile-menu" ref={profileMenu}>
     <summary aria-label="Menu da conta" title={profileName}>{initials}</summary>
-    <div><strong>{profileName}</strong>{i&&<small>{roleNames[i.perfil]??i.perfil}</small>}
+    <div className="t-dropdown" data-origin="top-right"><strong>{profileName}</strong>{i&&<small>{roleNames[i.perfil]??i.perfil}</small>}
       <button className="ghost" onClick={()=>nav('reset')}>Alterar senha</button>
       {manager&&<button className="ghost" onClick={shareTeam}>Compartilhar acesso da equipe</button>}
       <Install/>
@@ -293,7 +294,7 @@ function App() {
       const {error}=await db.auth.updateUser({password:String(f.get('senha'))});if(error)throw error;
       await load(session);
       nav(initial);setMessage('Senha atualizada.');
-    })}><label>Nova senha<PasswordInput minimum={8} autocomplete="new-password"/></label><label>Confirmar senha<PasswordInput name="confirmar" minimum={8} autocomplete="new-password"/></label><button disabled={busy}>{busy?'Salvando…':'Salvar senha'}</button></form></section>;
+    })}><label>Nova senha<PasswordInput minimum={8} autocomplete="new-password"/></label><label>Confirmar senha<PasswordInput name="confirmar" minimum={8} autocomplete="new-password"/></label><button disabled={busy}><TextState text={busy?'Salvando…':'Salvar senha'}/></button></form></section>;
     if(mode==='terms'||mode==='privacy')return <section><h1>{mode==='terms'?'Termos de uso':'Política de privacidade'}</h1><p>Documento aguardando publicação pelo responsável pelo FoodLive.</p><a href="/">Voltar ao início</a></section>;
     if(session&&access?.state==='MFA_OBRIGATORIO')return <PlatformMfa db={db} onVerified={async()=>{
       const {data,error}=await db.auth.getSession();
@@ -322,7 +323,7 @@ function App() {
           {mode==='team'?<>{!platform&&!teamSlug&&<label>Restaurante<input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" required/></label>}<label>{platform?'Usuário ou e-mail do Super-admin':'Usuário'}<input name="login" required autoComplete="username" autoCapitalize="none" spellCheck={false}/></label></>:<label>E-mail<input name="email" type="email" required autoComplete="email"/></label>}
           {mode!=='recover'&&<label>Senha<PasswordInput/></label>}
           {!platform&&mode!=='recover'&&mode!=='team'&&<button type="button" className="text-button recovery-link" onClick={()=>nav('recover')}>Esqueci minha senha</button>}
-          <button disabled={busy}>{busy?'Processando…':mode==='recover'?'Enviar link':'Entrar'}</button>
+          <button disabled={busy}><TextState text={busy?'Processando…':mode==='recover'?'Enviar link':'Entrar'}/></button>
         </form>
         {!platform&&!teamEntry&&<nav className="auth-nav" aria-label="Tipo de acesso">
           {mode!=='login'&&mode!=='home'&&<button className="text-button" onClick={()=>nav('login')}>{mode==='recover'?'Voltar ao login':'Acesso do proprietário'}</button>}
@@ -351,13 +352,13 @@ function App() {
               <Tables key={workspace} db={db} rid={restaurant.id} restaurantName={restaurant.nome} canManage={manager} canReceive={cash} historyOnly={cash&&cashWorkspace==='history'} initialTable={workspace==='history'?undefined:selectedTable} onOrder={id=>{setSelectedTable(id);navigate('new-order');}}/>
             </>}
             {workspace==='setup'&&owner&&<>
-              <nav className="task-nav settings-nav" aria-label="Configurações do restaurante">
+              <SlidingTabs className="task-nav settings-nav" label="Configurações do restaurante">
                 <button className={settingsView==='dados'?'':'ghost'} aria-pressed={settingsView==='dados'} onClick={()=>setSettingsView('dados')}>Dados e operação</button>
                 <button className={settingsView==='assistente'?'':'ghost'} aria-pressed={settingsView==='assistente'} onClick={()=>setSettingsView('assistente')}>Configuração inicial</button>
                 <button className={settingsView==='fiscal'?'':'ghost'} aria-pressed={settingsView==='fiscal'} onClick={()=>setSettingsView('fiscal')}>Nota fiscal e impressão</button>
                 <button className="ghost" onClick={()=>navigate('table-setup')}>Mesas</button>
                 <button className="ghost" onClick={()=>navigate('sectors')}>Setores e ambientes</button>
-              </nav>
+              </SlidingTabs>
               {settingsView==='assistente'?<Onboarding db={db} restaurant={restaurant} reload={reload}
                 openAdmin={tab=>navigate(tab==='usuarios'?'staff':Object.keys(catalogPages).find(page=>catalogPages[page]===tab)??'products')}/>
                 :settingsView==='fiscal'?<Suspense fallback={<Skeleton/>}><FiscalSettings key={restaurant.id} db={db} restaurantId={restaurant.id}/></Suspense>
@@ -365,7 +366,7 @@ function App() {
             </>}
             {manager&&catalogTab&&<>
               {['table-setup','sectors'].includes(workspace)&&<button className="text-button" onClick={()=>navigate('setup')}>← Configurações</button>}
-              {['products','categories','extras'].includes(workspace)&&<nav className="task-nav" aria-label="Cardápio">{[['products','Produtos'],['categories','Categorias'],['extras','Adicionais']].map(([id,label])=><button key={id} className={workspace===id?'':'ghost'} aria-pressed={workspace===id} onClick={()=>navigate(id)}>{label}</button>)}</nav>}
+              {['products','categories','extras'].includes(workspace)&&<SlidingTabs className="task-nav" label="Cardápio">{[['products','Produtos'],['categories','Categorias'],['extras','Adicionais']].map(([id,label])=><button key={id} className={workspace===id?'':'ghost'} aria-pressed={workspace===id} onClick={()=>navigate(id)}>{label}</button>)}</SlidingTabs>}
               <Admin key={catalogTab} db={db} rid={restaurant.id} owner={owner} initialTab={catalogTab} fixedTab startCreating={workspace==='table-setup'}/>
             </>}
             {(manager||cash)&&workspace!=='tables'&&operated&&<button className="text-button" onClick={()=>navigate('tables')}>← Voltar às comandas</button>}
@@ -380,7 +381,7 @@ function App() {
 
   return <>
     <a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
-    <header className="standalone-header">{primaryLogo}<div className="toolbar-actions"><ThemeButton theme={theme} toggle={toggleTheme}/>{profile??<details className="profile-menu"><summary aria-label="Configurações do aplicativo"><Icon name="settings"/></summary><div><Install/></div></details>}</div></header>
+    <header className="standalone-header">{primaryLogo}<div className="toolbar-actions"><ThemeButton theme={theme} toggle={toggleTheme}/>{profile??<details className="profile-menu"><summary aria-label="Configurações do aplicativo"><Icon name="settings"/></summary><div className="t-dropdown" data-origin="top-right"><Install/></div></details>}</div></header>
     <main id="conteudo" tabIndex={-1} className={allowed&&operated&&i?.perfil==='GARCOM'?'waiter-main':undefined}>
       {alert}
       {allowed&&operated&&restaurant&&i?<><div className="page-title compact-title"><div><h1>{restaurant.nome}</h1></div></div>{i.perfil!=='GARCOM'&&<RoleGuide role={i.perfil} label={roleNames[i.perfil]}/>}

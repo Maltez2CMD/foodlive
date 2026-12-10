@@ -1,3 +1,4 @@
+import { SlidingTabs, TextState } from './Motion';
 ﻿import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Icon, Skeleton } from './Design';
@@ -510,16 +511,16 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         </article>;
   }
   return <section ref={screen} className={'operation'+(kitchenDisplay?' production-screen':'')+(initialView==='Mesas'?' tables-screen':initialView==='Fila'?' orders-screen':'')}>
-    <div className="operation-heading"><h2>{perfil==='COZINHA'?'Produção · Cozinha':perfil==='BAR'?'Produção · Bar':kitchenMode?'Painel de produção':view==='Meus pedidos'?'Minhas comandas':initialView==='Fila'?'Pedidos':view}</h2><span className="connection-badge" data-online={connected&&online} role="status">{!online ? 'Sem internet' : !serverAvailable ? 'Aguardando servidor' : connected ? 'Tempo real conectado' : 'Reconectando tempo real'}</span>
+    <div className="operation-heading"><h2>{perfil==='COZINHA'?'Produção · Cozinha':perfil==='BAR'?'Produção · Bar':kitchenMode?'Painel de produção':view==='Meus pedidos'?'Minhas comandas':initialView==='Fila'?'Pedidos':view}</h2><span className="connection-badge" data-online={connected&&online} role="status"><TextState text={!online ? 'Sem internet' : !serverAvailable ? 'Aguardando servidor' : connected ? 'Tempo real conectado' : 'Reconectando tempo real'}/></span>
       {waiterView&&<button type="button" className="icon-button waiter-bell" aria-haspopup="dialog" aria-label={unread?`Notificações, ${unread} não lidas`:'Notificações'} onClick={()=>{setMessage('');setSheet('notices');}}><Icon name="bell" size={21}/>{unread>0&&<span aria-hidden="true">{unread>99?'99+':unread}</span>}</button>}
       {(production||kitchenMode)&&document.fullscreenEnabled&&<button className='ghost' onClick={()=>void run(async()=>{if(fullscreen)await document.exitFullscreen();else await screen.current?.requestFullscreen();})}><Icon name='expand'/>{fullscreen?'Sair da tela cheia':'Tela cheia'}</button>}</div>
     {production&&<button type="button" className="ghost" disabled={sound} onClick={()=>void run(async()=>{audio.current??=new AudioContext();await audio.current.resume();setSound(true);})}>{sound?'Som ativado':'Ativar alerta sonoro'}</button>}
-    {primaryViews.length>0&&<nav className={'task-nav'+(perfil==='GARCOM'?' waiter-nav':'')} aria-label="Operação">
+    {primaryViews.length>0&&<SlidingTabs className={'task-nav'+(perfil==='GARCOM'?' waiter-nav':'')} label="Operação">
       {primaryViews.map(tab=><button key={tab} aria-pressed={view===tab} className={view===tab?'':'ghost'} onClick={()=>setView(tab)}>
         {waiterView&&<Icon name={tab==='Mesas'?'tables':'orders'}/>} {tab==='Meus pedidos'?'Minhas comandas':tab}
       </button>)}
       {waiterView&&onProfile&&<button type="button" className="ghost" onClick={onProfile}><Icon name="people"/>Perfil</button>}
-    </nav>}
+    </SlidingTabs>}
     {message&&!sheet&&<p role="status" className="notice">{message}</p>}
     {!loaded&&online&&!message?<Skeleton label='Carregando operação…'/>:(!loaded||(!online||!serverAvailable)&&!waiter)?<div className="operation-actions"><p>Aguardando conexão com o servidor.</p><button type="button" className="ghost" disabled={busy||!online} onClick={()=>void run(refresh)}>Tentar novamente</button></div>:<>
       {view==='Indicadores' && <div className="table-map">
@@ -573,7 +574,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
             <option value="">Todas as categorias</option>{data.categorias.filter(c=>c.ativo).map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}
           </select>}
         </div>
-        {waiterView&&<div className="waiter-menu-tabs" role="group" aria-label="Tipo de produto">{menuKinds.map(kind=><button type="button" key={kind.id} className="ghost" aria-pressed={menuKind===kind.id} onClick={()=>setMenuKind(kind.id)}>{kind.label}</button>)}</div>}
+        {waiterView&&<SlidingTabs as="div" className="waiter-menu-tabs" label="Tipo de produto">{menuKinds.map(kind=><button type="button" key={kind.id} className="ghost" aria-pressed={menuKind===kind.id} onClick={()=>setMenuKind(kind.id)}>{kind.label}</button>)}</SlidingTabs>}
         {product&&<form key={editingLine?.id??product.id} className="operation-editor" onSubmit={e=>{
           e.preventDefault();
           const f = new FormData(e.currentTarget);
@@ -631,10 +632,10 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         </select></label>
         <label>Mesa<select value={mesaFilter} onChange={e=>setMesaFilter(e.target.value)}><option value="">Todas</option>{data.mesas.map(mesa=><option key={mesa.id} value={mesa.id}>{mesa.nome}</option>)}</select></label>
         <label>Funcionário<select value={employeeFilter} onChange={e=>setEmployeeFilter(e.target.value)}><option value="">Todos</option>{data.usuarios.filter(user=>data.pedidos.some(order=>order.garcom_id===user.id)).map(user=><option key={user.id} value={user.id}>{user.nome}</option>)}</select></label>
-        <div className="view-toggle" aria-label="Visualização">
+        <SlidingTabs as="div" className="view-toggle" label="Visualização">
           <button title="Lista" aria-label="Lista" aria-pressed={layout==='list'} className="ghost icon-button" onClick={()=>setLayout('list')}><Icon name="list"/></button>
           <button title="Kanban" aria-label="Kanban" aria-pressed={layout==='board'} className="ghost icon-button" onClick={()=>setLayout('board')}><Icon name="board"/></button>
-        </div></>}</div></details>
+        </SlidingTabs></>}</div></details>
       </div>}
       {history&&<label>Mesa<select value={historyMesa} onChange={e=>setHistoryMesa(e.target.value)}><option value=''>Todas as mesas</option>{data.mesas.map(m=><option key={m.id} value={m.id}>{m.nome}</option>)}</select></label>}
       {view==='Meus pedidos'&&waiterView&&<ul className="admin-records">

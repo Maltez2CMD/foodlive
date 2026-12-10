@@ -1,3 +1,4 @@
+import { SlidingTabs } from './Motion';
 ﻿import { Skeleton } from './Design';
 import React,{useEffect,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
@@ -155,7 +156,7 @@ export default function Admin({db,rid,owner,initialTab,fixedTab=false,startCreat
  const shown=current;
  const showForm=tab==='config'||creating||editing!==null;
  const canManage=tab!=='usuarios';
- return <div className="adminpanel admin-suite"><div className="admin-title"><h2>{fixedTab&&tab!=='config'?titles[tab]:'Cadastros do restaurante'}</h2></div><div className={'restaurant-admin'+(fixedTab?' fixed-catalog':'')}>{(!fixedTab||initialTab==='grupos_adicionais')&&<nav aria-label="Cadastros do restaurante">{tables.filter(t=>fixedTab?['grupos_adicionais','opcoes_adicionais'].includes(t):t!=='usuarios_setores').map(t=><button key={t} aria-pressed={tab===t} className={tab===t?'':'ghost'} onClick={()=>choose(t)}>{titles[t]}</button>)}{!fixedTab&&owner&&<button aria-pressed={tab==='config'} className={tab==='config'?'':'ghost'} onClick={()=>choose('config')}>Configurações</button>}</nav>}<div className="admin-workspace">{msg&&<p className="notice" role="status">{msg}</p>}<section className="admin-catalog">
+ return <div className="adminpanel admin-suite"><div className="admin-title"><h2>{fixedTab&&tab!=='config'?titles[tab]:'Cadastros do restaurante'}</h2></div><div className={'restaurant-admin'+(fixedTab?' fixed-catalog':'')}>{(!fixedTab||initialTab==='grupos_adicionais')&&<SlidingTabs label="Cadastros do restaurante">{tables.filter(t=>fixedTab?['grupos_adicionais','opcoes_adicionais'].includes(t):t!=='usuarios_setores').map(t=><button key={t} aria-pressed={tab===t} className={tab===t?'':'ghost'} onClick={()=>choose(t)}>{titles[t]}</button>)}{!fixedTab&&owner&&<button aria-pressed={tab==='config'} className={tab==='config'?'':'ghost'} onClick={()=>choose('config')}>Configurações</button>}</SlidingTabs>}<div className="admin-workspace">{msg&&<p className="notice" role="status">{msg}</p>}<section className="admin-catalog">
   <div className="panel-heading">
     <h3>{tab==='config'?'Dados do estabelecimento':titles[tab]}</h3>
     {tab!=='config'&&canManage&&<button aria-expanded={creating} onClick={()=>{setEditing(null);resetCategory();setCreating(!creating);}}>{creating?'Fechar cadastro':'Novo cadastro'}</button>}

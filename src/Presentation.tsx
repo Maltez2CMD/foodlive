@@ -1,3 +1,4 @@
+import { SlidingTabs } from './Motion';
 import { useEffect, useState } from 'react';
 import { Icon, ThemeButton } from './Design';
 import { useTheme } from './useTheme';
@@ -62,9 +63,9 @@ export default function Presentation() {
           <h2 id="presentation-flow-title">O mesmo pedido, do início ao fim.</h2>
           <p>Quando o salão, a produção e o caixa trabalham em telas diferentes, todos precisam acompanhar o mesmo atendimento.</p>
           <div className="presentation-demo">
-            <div className="presentation-stages" role="group" aria-label="Etapas da operação">
+            <SlidingTabs as="div" className="presentation-stages" label="Etapas da operação">
               {stages.map((stage,index)=><button key={stage.label} type="button" aria-pressed={index===selected} aria-controls="presentation-stage" onClick={()=>setSelected(index)}><Icon name={stage.icon}/>{stage.label}<Icon name="chevron" size={16}/></button>)}
-            </div>
+            </SlidingTabs>
             <div id="presentation-stage" className="presentation-stage" aria-live="polite">
               <h3>{active.title}</h3><p>{active.description}</p>
               <ul>{active.details.map(detail=><li key={detail}><Icon name="check" size={16}/>{detail}</li>)}</ul>
