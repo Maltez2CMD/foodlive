@@ -184,13 +184,23 @@ h1,h2 {font-family:var(--font-display)}
 .app-feedback {margin-top:0}
 
 .order-board {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}
+.order-board.counter-board {grid-template-columns:repeat(2,minmax(0,1fr))}
 .order-column {padding:.65rem;background:var(--surface-subtle);box-shadow:none}
+.order-column[data-stage='PRONTO'] {border-color:color-mix(in srgb,var(--success),var(--line) 72%)}
+.order-column[data-stage='PRONTO'] h3 {border-bottom:2px solid var(--success);padding-bottom:.45rem}
 .order-column h3 {display:flex;justify-content:space-between;align-items:center;margin:.25rem 0 .6rem;font-size:.95rem}
 .order-column h3 span {font-size:.8rem;color:var(--muted)}
 .order-column .item-ticket {margin-bottom:.5rem}
 .order-column .item-ticket:last-child {margin-bottom:0}
 .order-list {grid-template-columns:1fr}
 .order-ticket {background:var(--surface)}
+.order-ticket[data-ticket-status='PRONTO'] {border-inline-start:3px solid var(--success)}
+.ticket-actions {display:flex;flex-wrap:wrap;align-items:center;gap:.55rem}
+.ticket-actions > button {min-height:44px}
+.ticket-options {flex:1 1 100%;min-width:0}
+.ticket-options summary,.checkout-options summary {cursor:pointer;color:var(--muted);font-weight:650}
+.ticket-options .operation-actions,.checkout-options .operation-actions {margin-top:.5rem}
+.ticket-actions:empty {display:none}
 .order-ticket small {color:var(--muted);overflow-wrap:anywhere}
 .ticket-meta {display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;font-size:.82rem;color:var(--muted)}
 .ticket-meta span {display:inline-flex;align-items:center;gap:.2rem}
@@ -236,7 +246,7 @@ h1,h2 {font-family:var(--font-display)}
   .toolbar-actions {gap:.2rem}
   .report-grid {grid-template-columns:minmax(0,1fr)}
   .report-card {margin-bottom:.75rem}
-  .order-board {grid-template-columns:1fr}
+  .order-board,.order-board.counter-board {grid-template-columns:1fr}
   .waiter-main {padding-bottom:5rem}
   .operation .waiter-nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));position:fixed;inset:auto max(.8rem,env(safe-area-inset-right)) max(.75rem,env(safe-area-inset-bottom)) max(.8rem,env(safe-area-inset-left));z-index:5;margin:0 auto!important;width:auto;max-width:23rem;padding:.3rem;gap:.25rem;border:1px solid var(--control-line);border-radius:999px;background:var(--surface);box-shadow:0 .35rem 1.5rem #13112936;}
   @supports (backdrop-filter:blur(10px)) {
@@ -330,6 +340,13 @@ button.table-card { display:grid;justify-items:start;gap:.44rem;min-height:112px
 .sheet-tabs button {padding-inline:.55rem}
 .sheet-form {margin:1rem 0;padding:.85rem;background:var(--surface-subtle);border:1px solid var(--line);border-radius:.6rem}
 .sheet-form h3,.sheet-form p {margin:0}
+.checkout-totals > :last-child {background:var(--primary-light);color:var(--primary-ink);padding:.65rem;border-radius:.65rem}
+.checkout-totals > :last-child dt {color:inherit}
+.checkout-next {margin:.65rem 0;font-weight:650}
+.checkout-ready {border-inline-start:3px solid var(--success);background:var(--surface)}
+.checkout-delivery .admin-records {margin:.45rem 0 0}
+.checkout-delivery button {min-height:44px}
+.checkout-options {margin:.8rem 0}
 .sheet-order-list > details {padding:.65rem;border:1px solid var(--line);border-radius:.55rem;margin-bottom:.5rem}
 .sheet-timeline {border-inline-start:2px solid var(--line);list-style:none;padding-inline-start:1rem;margin-inline-start:.4rem}
 .sheet-timeline li {padding-block:.35rem}
@@ -346,7 +363,7 @@ button.table-card { display:grid;justify-items:start;gap:.44rem;min-height:112px
 .with-icon svg {flex:none}
 .checkout-methods label,.checkout-payment .checkout-partial {display:flex;align-items:center;gap:.45rem}
 .checkout-methods label {min-height:44px;padding:.4rem .7rem;border:1px solid var(--line);border-radius:.6rem;cursor:pointer}
-.checkout-methods label:has(input:checked) {border-color:currentColor;background:var(--surface-subtle)}
+.checkout-methods label:has(input:checked) {border-color:var(--primary);background:var(--primary-light);color:var(--primary-ink)}
 .checkout-methods input,.checkout-partial input {width:auto;min-height:0;margin:0;flex:none}
 .checkout-payment > button {min-height:44px}
 .receipt {margin-top:1rem;border-top:1px solid var(--line)}

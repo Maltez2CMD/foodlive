@@ -2,6 +2,13 @@
 .cash-workspace { display: grid; gap: 1rem; align-items: start; }
 .cash-workspace > section { min-width: 0; margin: 0; padding: clamp(1rem, 2.5vw, 1.5rem); border-radius: 1rem; }
 .cash-workspace h2 { margin: 0; font-size: 1.05rem; }
+.cash-open-banner { grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem;padding:1rem;border:1px solid var(--line);border-radius:var(--radius);background:var(--primary-light);color:var(--primary-ink); }
+.cash-open-banner p { margin:.18rem 0 0; }
+.cash-open-banner button { min-height:44px; }
+.cash-queue-group { margin-top:1rem;padding-top:.85rem;border-top:1px solid var(--line); }
+.cash-queue-group h3 { margin:0;font-size:.95rem; }
+.cash-queue-group h3 svg { color:var(--primary-ink); }
+.cash-queue-group h3 span { margin-inline-start:auto;padding:.12rem .5rem;border-radius:999px;background:var(--surface-subtle);font-variant-numeric:tabular-nums; }
 .cash-state { padding: .3rem .6rem; border-radius: 999px; background: var(--surface-subtle); font-size: .78rem; font-weight: 650; }
 .cash-turn-date, .cash-empty, .cash-totals dt { color: var(--muted); font-size: .875rem; }
 .cash-empty { margin: .8rem 0; }
@@ -14,6 +21,8 @@
 .cash-entries button.cash-entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .65rem; width: 100%; min-height: 3.5rem; text-align: start; border-radius: .75rem; }
 .cash-entry span { display: grid; gap: .2rem; overflow-wrap: anywhere; }
 .cash-entry small { color: var(--muted); }
+.cash-entry .cash-entry-action { display:flex;align-items:center;gap:.25rem;max-width:10rem;color:var(--primary-ink);font-size:.77rem; }
+.cash-entry-action svg { flex:none; }
 .cash-history summary { cursor: pointer; font-weight: 650; padding-block: .35rem; }
 .cash-history label { display: block; max-width: 23rem; margin: .75rem 0; }
 .cash-history li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .35rem 1rem; border-top: 1px solid var(--line); padding: .65rem 0; overflow-wrap: anywhere; }
@@ -21,6 +30,10 @@
 @media (min-width: 65rem) {
   .cash-workspace { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
   .cash-history { grid-column: 1 / -1; }
+}
+@media (max-width:30rem) {
+  .cash-entries button.cash-entry { grid-template-columns:auto minmax(0,1fr); }
+  .cash-entry .cash-entry-action { grid-column:2;max-width:none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .cash-workspace > section { animation: foodlive-reveal 200ms ease-out both; }

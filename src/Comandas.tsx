@@ -206,6 +206,11 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
     (!status||kind(row)===status)&&(!room||row.ambiente===room)).sort((a,b)=>Number(kind(b)==='payment')-Number(kind(a)==='payment'));
   const rooms=[...new Set((rows??[]).map(row=>row.ambiente).filter(Boolean))] as string[];
   const lineItems=details?.pedidos.flatMap(order=>order.itens)??[];
+  const readyItems=lineItems.filter(item=>item.status==='PRONTO');
+  const preparingItems=lineItems.filter(item=>item.status==='NOVO'||item.status==='PREPARANDO');
+  const canReopen=!!current?.pagamento_solicitado_em&&Number(values?.pago)===0;
+  const canAdjust=canManage&&Number(values?.pago)===0;
+  const canCancel=canReceive&&Number(values?.pago)===0&&lineItems.every(item=>['CANCELADO','RECUSADO'].includes(item.status));
 
   const tableList=<>
     <div className="page-title"><div><h1>{historyOnly?'Histórico de comandas':'Mesas e comandas'}</h1></div>
@@ -318,19 +323,27 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
           <ul className="admin-records">{details.anteriores.map(old=><li key={old.id}><div><strong>#{old.id.slice(0,8)}</strong><p>{localTime(old.encerrado_em)} · Recebido {currency(old.pago)}</p></div><button className="ghost" onClick={()=>{setHistorical(old.id);setTab('Pagamento');}}>Consultar</button></li>)}</ul>
         </>}
         {current&&values&&tab==='Pagamento'&&<section ref={focusForm} className="checkout-payment-region" tabIndex={-1} aria-label="Pagamento da comanda">
-          <dl className="tab-totals"><div><dt>Total</dt><dd>{currency(values.total)}</dd></div><div><dt>Recebido</dt><dd>{currency(values.pago)}</dd></div><div><dt>Saldo pendente</dt><dd>{currency(balance)}</dd></div></dl>
+          <dl className="tab-totals checkout-totals"><div><dt>Total da conta</dt><dd>{currency(values.total)}</dd></div><div><dt>Já recebido</dt><dd>{currency(values.pago)}</dd></div><div><dt>A receber</dt><dd>{currency(balance)}</dd></div></dl>
           {Number(values.pago)>0&&<p>Pago em {Array.from(new Set(details.pagamentos.filter(payment=>!payment.estornado_em).map(payment=>cashMethods[payment.forma]))).join(', ')}</p>}
-          {open&&values.pendentes>0&&<div className="sheet-form">
-            <p role="status">Confira estes itens antes de receber.</p>
-            <ul className="admin-records">{lineItems.filter(item=>['NOVO','PREPARANDO','PRONTO'].includes(item.status)).map(item=><li key={item.id}>
-              <div><strong>{item.quantidade} × {item.nome}</strong><p>{itemStatus(item)} · {item.setor}</p></div>
-              {canReceive&&item.status==='PRONTO'&&<button type="button" disabled={busy} onClick={()=>execute(async()=>{
-                await call(db,'movimentar_item',{p_item:item.id,p_acao:'ENTREGUE'});
-              },'Entrega confirmada.')}>Confirmar entrega</button>}
-            </li>)}</ul>
-            <button className="ghost" type="button" onClick={()=>setTab('Pedidos')}>Ver pedidos</button>
+          {open&&values.pendentes>0&&<div className="checkout-delivery">
+            <p className="checkout-next" role="status">{readyItems.length?'Confirme a entrega após servir os itens prontos.':'Aguarde a produção e a entrega para registrar o pagamento.'}</p>
+            {readyItems.length>0&&<div className="sheet-form checkout-ready">
+              <h3 className="with-icon"><Icon name="counter"/>Prontos para entregar</h3>
+              <ul className="admin-records">{readyItems.map(item=><li key={item.id}>
+                <div><strong>{item.quantidade} × {item.nome}</strong><p>{item.setor}</p></div>
+                {canReceive&&<button type="button" className="with-icon" disabled={busy} onClick={()=>execute(async()=>{
+                  await call(db,'movimentar_item',{p_item:item.id,p_acao:'ENTREGUE'});
+                },'Entrega confirmada.')}><Icon name="check"/>Confirmar entrega</button>}
+              </li>)}</ul>
+            </div>}
+            {preparingItems.length>0&&<div className="sheet-form checkout-preparing">
+              <h3 className="with-icon"><Icon name="clock"/>Aguardando produção</h3>
+              <ul className="admin-records">{preparingItems.map(item=><li key={item.id}>
+                <strong>{item.quantidade} × {item.nome}</strong><span className="order-tag" data-order-status={item.status}>{itemStatus(item)} · {item.setor}</span>
+              </li>)}</ul>
+            </div>}
           </div>}
-          {open&&canReceive&&balance>0&&values.pendentes===0&&!action&&<form className="sheet-form checkout-payment" onSubmit={event=>{
+          {open&&canReceive&&balance>0&&values.pendentes===0&&!action&&<form ref={focusForm} className="sheet-form checkout-payment" onSubmit={event=>{
             event.preventDefault();
             if(inFlight.current||!method||valueToReceive<=0||valueToReceive>balance)return;
             const cash=method==='DINHEIRO'&&cashTendered?Number(cashTendered):null;
@@ -346,8 +359,8 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
             },closesAccount?'Pagamento registrado. Mesa liberada.':'Pagamento parcial registrado.');
           }}>
             <fieldset disabled={busy}>
-              <legend>Como o cliente pagou?</legend>
-              <p>Selecione a forma que o restaurante já recebeu.</p>
+              <legend>Registrar pagamento</legend>
+              <p>Após receber no caixa ou na maquininha, escolha a forma de pagamento.</p>
               <div className="checkout-methods">{(Object.keys(cashMethods) as CashMethod[]).map(value=><label key={value}>
                 <input type="radio" name="forma" value={value} checked={method===value} onChange={()=>setMethod(value)} required/>
                 <PaymentLabel method={value}/>
@@ -362,11 +375,15 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
           {open&&canReceive&&balance===0&&values.pendentes===0&&!action&&<button disabled={busy} onClick={()=>execute(async()=>{
             await call(db,'encerrar_atendimento',{p_atendimento:current.id});setHistorical(current.id);
           },'Comanda fechada. Mesa liberada.')}>Fechar comanda e liberar mesa</button>}
-          {open&&<div className="operation-actions">
-            {!current.pagamento_solicitado_em?!canReceive&&<button className="ghost" disabled={busy} onClick={()=>operate('SOLICITAR')}>Solicitar pagamento</button>:Number(values.pago)===0&&<button className="ghost" disabled={busy} onClick={()=>operate('REABRIR')}>Reabrir para pedidos</button>}
-            {canManage&&Number(values.pago)===0&&<button className="ghost" disabled={busy} onClick={()=>setAction(action==='ajuste'?'':'ajuste')}>Desconto e serviço</button>}
-            {canReceive&&Number(values.pago)===0&&lineItems.every(item=>['CANCELADO','RECUSADO'].includes(item.status))&&<button className="ghost" disabled={busy} onClick={()=>setAction(action==='cancelar-comanda'?'':'cancelar-comanda')}>Cancelar comanda</button>}
-          </div>}
+          {open&&!current.pagamento_solicitado_em&&!canReceive&&<button disabled={busy} onClick={()=>operate('SOLICITAR')}>Solicitar pagamento</button>}
+          {open&&(canReopen||canAdjust||canCancel)&&<details className="checkout-options">
+            <summary>Opções da comanda</summary>
+            <div className="operation-actions">
+              {canReopen&&<button className="ghost" disabled={busy} onClick={()=>operate('REABRIR')}>Reabrir para pedidos</button>}
+              {canAdjust&&<button className="ghost" disabled={busy} onClick={()=>setAction(action==='ajuste'?'':'ajuste')}>Desconto e serviço</button>}
+              {canCancel&&<button className="ghost" disabled={busy} onClick={()=>setAction(action==='cancelar-comanda'?'':'cancelar-comanda')}>Cancelar comanda</button>}
+            </div>
+          </details>}
           {details.pagamentos.length>0&&<details><summary>Recebimentos registrados ({details.pagamentos.length})</summary>
             <ul className="admin-records">{details.pagamentos.map(p=><li key={p.id}><div><strong><PaymentLabel method={p.forma}/> · {currency(p.valor)}</strong><p>{localTime(p.criado_em)}{p.estornado_em?' · Estornado'+(p.motivo_estorno?' · '+p.motivo_estorno:''):''}</p></div>
               {open&&(canManage||canReceive)&&!p.estornado_em&&<button className="ghost" disabled={busy} onClick={()=>setAction(action==='estorno:'+p.id?'':'estorno:'+p.id)}>Estornar</button>}
