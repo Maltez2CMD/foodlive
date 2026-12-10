@@ -1,3 +1,4 @@
+import { TextState } from './Motion';
 ﻿import { useEffect,useRef,useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -143,7 +144,7 @@ export function CashDesk({db,rid,onTables}:{db:SupabaseClient;rid:string;onTable
           <input name="valor" type="number" inputMode="decimal" autoFocus min={action==='ABRIR'||action==='FECHAR'?0:.01} step=".01" defaultValue={action==='ABRIR'?0:action==='FECHAR'?Math.max(expected,0).toFixed(2):undefined} required/>
         </label>
         {(action==='SANGRIA'||action==='SUPRIMENTO')&&<label>Motivo<input name="motivo" minLength={2} maxLength={240} required/></label>}
-        <div className="operation-actions"><button disabled={busy}>{busy?'Registrando…':actionTitles[action]}</button><button type="button" className="ghost" disabled={busy} onClick={()=>setAction(undefined)}>Cancelar</button></div>
+        <div className="operation-actions"><button disabled={busy}><TextState text={busy?'Registrando…':actionTitles[action]}/></button><button type="button" className="ghost" disabled={busy} onClick={()=>setAction(undefined)}>Cancelar</button></div>
       </form>
     </BottomSheet>}
   </div>;

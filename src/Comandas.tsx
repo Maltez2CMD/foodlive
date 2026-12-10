@@ -1,3 +1,4 @@
+import { SlidingTabs, TextState } from './Motion';
 ﻿import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -178,17 +179,17 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
   const tableList=<>
     <div className="page-title"><div><h1>Mesas e comandas</h1></div>
       <div className="operation-actions">
-        <span className="connection-badge" data-online={connection} role="status">{!navigator.onLine?'Sem internet':connection?'Tempo real conectado':'Atualização periódica'}</span>
+        <span className="connection-badge" data-online={connection} role="status"><TextState text={!navigator.onLine?'Sem internet':connection?'Tempo real conectado':'Atualização periódica'}/></span>
         {!sound&&<button className="ghost" onClick={()=>{audio.current??=new AudioContext();void audio.current.resume().then(()=>setSound(true)).catch(e=>setError(errorMessage(e)));}}>Ativar som</button>}
         {canManage&&<button onClick={onCreate}>Nova mesa</button>}
       </div>
     </div>
     {error&&<p className="notice" role="alert">{error} <button className="ghost" onClick={()=>void refresh().catch(e=>setError(errorMessage(e)))}>Tentar novamente</button></p>}
     {!rows&&!error?<Skeleton label="Carregando mesas…"/>:rows&&<>
-      <div className="task-nav checkout-filters" role="group" aria-label="Filtrar por situação">
+      <SlidingTabs as="div" className="task-nav checkout-filters" label="Filtrar por situação">
         {[['','Todas'],['payment','Aguardando pagamento'],['occupied','Em atendimento'],['free','Livres']].map(([value,label])=>
           <button type="button" key={value} className="ghost" aria-pressed={status===value} onClick={()=>setStatus(value)}>{label} <span>{value?rows.filter(row=>kind(row)===value).length:rows.length}</span></button>)}
-      </div>
+      </SlidingTabs>
       <div className="orders-toolbar table-filters">
         <label>Buscar comanda<input type="search" placeholder="Mesa, comanda ou atendente" value={search} onChange={e=>setSearch(e.target.value)}/></label>
         {rooms.length>0&&<label>Ambiente<select value={room} onChange={e=>setRoom(e.target.value)}><option value="">Todos</option>{rooms.map(name=><option key={name}>{name}</option>)}</select></label>}
@@ -213,7 +214,7 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
             {!historical?(table.atendente?' · '+table.atendente:table.responsavel_definido===false?' · Sem responsável':''):''}{current.clientes?' · '+current.clientes+' clientes':''}</p>}
           {historical&&<button className="ghost" onClick={()=>setHistorical(undefined)}>Voltar à comanda atual</button>}
         </div>
-        <nav className="task-nav sheet-tabs" aria-label="Detalhes da mesa">{(['Consumo','Pedidos','Histórico','Pagamento'] as const).map(name=><button className={tab===name?'':'ghost'} key={name} aria-pressed={tab===name} onClick={()=>{setTab(name);setAction('');}}>{name}</button>)}</nav>
+        <SlidingTabs className="task-nav sheet-tabs" label="Detalhes da mesa">{(['Consumo','Pedidos','Histórico','Pagamento'] as const).map(name=><button className={tab===name?'':'ghost'} key={name} aria-pressed={tab===name} onClick={()=>{setTab(name);setAction('');}}>{name}</button>)}</SlidingTabs>
         {!current&&tab!=='Histórico'&&<div className="admin-empty">
           {table.ativo?'Mesa sem comanda aberta.':'Mesa indisponível.'}
           {table.ativo&&canManage&&<p><button disabled={busy} onClick={()=>execute(async()=>{await call(db,'abrir_atendimento',{p_mesa:table.id});},'Comanda aberta.')}>Abrir comanda</button></p>}

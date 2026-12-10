@@ -1,0 +1,71 @@
+:root {
+  --text-swap-dur: 150ms;
+  --text-swap-translate-y: 4px;
+  --text-swap-blur: 2px;
+  --text-swap-ease: ease-in-out;
+  --dropdown-open-dur: 250ms;
+  --dropdown-close-dur: 150ms;
+  --dropdown-pre-scale: .97;
+  --dropdown-closing-scale: .99;
+  --dropdown-ease: cubic-bezier(.22, 1, .36, 1);
+  --tabs-dur: 250ms;
+  --tabs-ease: cubic-bezier(.22, 1, .36, 1);
+  --tabs-pill-bg: var(--primary-light);
+}
+
+.t-text-swap { position: relative; display: inline-block; }
+.t-text-swap-out { position: absolute; inset: 0 auto auto 0; white-space: nowrap; opacity: 0; pointer-events: none; }
+.t-tabs { position: relative; isolation: isolate; }
+.t-tabs-pill {
+  position: absolute;
+  inset: 0 auto auto 0;
+  background: var(--tabs-pill-bg);
+  pointer-events: none;
+  z-index: 0;
+  visibility: hidden;
+}
+.t-tabs[data-tabs-ready] > .t-tabs-pill { visibility: visible; }
+.t-tabs[data-tabs-ready] > button { position: relative; z-index: 1; }
+.t-tabs[data-tabs-ready] > button[aria-pressed="true"],
+.t-tabs[data-tabs-ready] > button[aria-selected="true"],
+.operation .t-tabs.waiter-nav[data-tabs-ready] > button[aria-pressed="true"],
+.foodlive-presentation .t-tabs[data-tabs-ready] > button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--foreground);
+  border-color: transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .t-text-swap-in { display: inline-block; animation: t-text-in var(--text-swap-dur) var(--text-swap-ease) both; }
+  .t-text-swap-out { animation: t-text-out var(--text-swap-dur) var(--text-swap-ease) both; }
+  .t-tabs-pill {
+    transition: transform var(--tabs-dur) var(--tabs-ease), width var(--tabs-dur) var(--tabs-ease), height var(--tabs-dur) var(--tabs-ease);
+  }
+  details[open] > .t-dropdown { animation: t-dropdown-in var(--dropdown-open-dur) var(--dropdown-ease) both; }
+  .t-dropdown[data-origin="top-right"] { transform-origin: top right; }
+  .t-dropdown[data-origin="top-left"] { transform-origin: top left; }
+
+  @supports selector(details::details-content) and (transition-behavior: allow-discrete) {
+    :is(.profile-menu,.operation-more,.workspace-more):has(> .t-dropdown)::details-content {
+      transition: content-visibility var(--dropdown-close-dur) allow-discrete;
+    }
+    .profile-menu:not([open]) > div.t-dropdown { display: grid; }
+    details:not([open]) > .t-dropdown { animation: t-dropdown-out var(--dropdown-close-dur) var(--dropdown-ease) both; pointer-events: none; }
+  }
+}
+@keyframes t-text-in {
+  from { opacity: 0; transform: translateY(var(--text-swap-translate-y)); filter: blur(var(--text-swap-blur)); }
+  to { opacity: 1; transform: translateY(0); filter: none; }
+}
+@keyframes t-text-out {
+  from { opacity: 1; transform: translateY(0); filter: none; }
+  to { opacity: 0; transform: translateY(calc(-1 * var(--text-swap-translate-y))); filter: blur(var(--text-swap-blur)); }
+}
+@keyframes t-dropdown-in {
+  from { opacity: 0; transform: scale(var(--dropdown-pre-scale)); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes t-dropdown-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(var(--dropdown-closing-scale)); }
+}
