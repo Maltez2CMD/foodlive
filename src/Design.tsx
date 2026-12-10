@@ -22,6 +22,10 @@ const paths = {
   clock:'M12 7v5l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
   check:'m5 12 4 4L19 6', lock:'M5 11h14v10H5z M8 11V7a4 4 0 1 1 8 0v4',
   chart:'M3 3v18h18 M7 14l4-4 4 2 5-6', more:'M5 12h1 M11.5 12h1 M18 12h1',
+  pix:'M3.5 9.8 9.6 3.7a3.4 3.4 0 0 1 4.8 0l6.1 6.1a3.1 3.1 0 0 1 0 4.4l-6.1 6.1a3.4 3.4 0 0 1-4.8 0l-6.1-6.1a3.1 3.1 0 0 1 0-4.4z M3 9h4l4.1 4.1a1.3 1.3 0 0 0 1.8 0L17 9h4 M3 15h4l3-3 M21 15h-4l-3-3',
+  card:'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 10h20 M6 15h4',
+  cash:'M3 6h18v12H3z M3 10a4 4 0 0 0 4-4 M21 10a4 4 0 0 1-4-4 M3 14a4 4 0 0 1 4 4 M21 14a4 4 0 0 0-4 4 M14 12a2 2 0 1 0-4 0 2 2 0 0 0 4 0z',
+  counter:'M2 12h20v3H2z M5 15v6h14v-6 M6 9a6 6 0 0 1 12 0 M4 9h16 M12 3V2',
 } as const;
 export type IconName=keyof typeof paths;
 export function Icon({name,size=18}:{name:IconName;size?:number}){

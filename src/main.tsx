@@ -61,9 +61,12 @@ function App() {
   const [access,setAccess]=useState<Access>();
   const [session,setSession]=useState<Session|null>(null);
   const accessRequest=useRef(0);
+  const accessInFlight=useRef<{token:string;promise:Promise<boolean|undefined>}|undefined>(undefined);
   const cachedIdentity=useRef<{id:string;restaurante_id:string|null}|null>(null);
   const [ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false);
+  const actionPending=useRef(false);
+  const [passwordSaved,setPasswordSaved]=useState(false);
   const [loginCoolingDown,setLoginCoolingDown]=useState(false);
   useEffect(()=>{
     if(!loginCoolingDown)return;
@@ -87,7 +90,15 @@ function App() {
   const [logo,setLogo]=useState('');
 
 
-  async function load(current: Session | null) {
+  function load(current: Session|null, fresh=false){
+    if(current&&!fresh&&accessInFlight.current?.token===current.access_token)return accessInFlight.current.promise;
+    const promise=loadIdentity(current).finally(()=>{
+      if(accessInFlight.current?.promise===promise)accessInFlight.current=undefined;
+    });
+    accessInFlight.current=current?{token:current.access_token,promise}:undefined;
+    return promise;
+  }
+  async function loadIdentity(current: Session | null) {
     const request=++accessRequest.current;
     const isCurrent=()=>request===accessRequest.current;
     setSession(current);
@@ -108,10 +119,10 @@ function App() {
       }else setAccess(undefined);
       return;
     }
-    const {data,error}=await db.rpc('identidade');
+    const {data,error,status}=await db.rpc('identidade');
     if(!isCurrent())return;
     if (error) {
-      setAccess(undefined);
+      if(status!==0&&status!==429&&status<500)setAccess(undefined);
       if(error.code==='PGRST202') throw new Error('A API do Supabase não encontrou a função identidade(). Confira as migrações do projeto configurado.');
       throw error;
     }
@@ -141,14 +152,15 @@ function App() {
     const next={identity:{...identity,nome:profile.data?.nome,pode_gerenciar_equipe:profile.data?.pode_gerenciar_equipe??false,exigir_troca_senha:profile.data?.exigir_troca_senha??false},restaurants:restaurants.data as Restaurant[],state:'ATIVO'};
     setAccess(next);
     if(profile.data?.exigir_troca_senha)setMode('reset');
-    await writeLocal(key,identity.perfil==='GARCOM'?next:null);
+    await writeLocal(key,identity.perfil==='GARCOM'?next:null).catch(()=>{});
+    return true;
   }
   useEffect(()=>{
     let generation=0;
     let timer: ReturnType<typeof setTimeout>;
     const {data:{subscription}}=db.auth.onAuthStateChange((event,current)=>{
       if(event==='PASSWORD_RECOVERY') setMode('reset');
-      if(event==='SIGNED_OUT') {accessRequest.current++;setAccess(undefined);setSession(null);}
+      if(event==='SIGNED_OUT') {accessRequest.current++;accessInFlight.current=undefined;setPasswordSaved(false);setAccess(undefined);setSession(null);}
       const attempt=++generation;
       clearTimeout(timer);
       timer=setTimeout(()=>{
@@ -175,8 +187,10 @@ function App() {
     return ()=>{current=false;stop();};
   },[sessionUser,sessionRestaurant]);
   async function run(work:()=>Promise<void>) {
+    if(actionPending.current)return;
+    actionPending.current=true;
     setBusy(true);setMessage('');
-    try {await work();}catch(error){setMessage(messageOf(error));}finally{setBusy(false);}
+    try {await work();}catch(error){setMessage(messageOf(error));}finally{actionPending.current=false;setBusy(false);}
   }
   function submit(event:FormEvent<HTMLFormElement>,work:(data:FormData)=>Promise<void>){
     event.preventDefault();
@@ -184,6 +198,16 @@ function App() {
     void run(()=>work(data));
   }
   function nav(next:Mode){setMode(next);setMessage('');}
+  async function confirmNewPassword(){
+    const {data,error}=await db.auth.getSession();
+    if(error)throw error;
+    if(!data.session){
+      setPasswordSaved(false);nav(initial);setMessage('Entre novamente com a senha nova.');
+      return;
+    }
+    if(!await load(data.session,true))throw new Error('Senha salva. Tente validar o acesso novamente.');
+    setPasswordSaved(false);nav(initial);setMessage('Senha atualizada.');
+  }
   async function auth(f:FormData) {
     if(loginCoolingDown&&mode!=='recover')return;
     const password=String(f.get('senha')??'');
@@ -248,7 +272,7 @@ function App() {
     ] as Destination[]:[]),
     ...(cash?[
       {id:'tables',label:'Comandas',icon:'tables',group:'Caixa'},
-      {id:'orders',label:i?.perfil==='BALCAO'?'Retirada de pedidos':'Pedidos prontos',icon:'orders',group:'Caixa'},
+      {id:'orders',label:i?.perfil==='BALCAO'?'Retirada de pedidos':'Pedidos prontos',icon:i?.perfil==='BALCAO'?'counter':'orders',group:'Caixa'},
       {id:'cash',label:'Recebimentos',icon:'chart',group:'Caixa'},
       {id:'history',label:'Histórico',icon:'orders',group:'Caixa'},
     ] as Destination[]:[]),
@@ -318,12 +342,18 @@ function App() {
 
   function renderAccess(){
     if(!ready)return <Skeleton label="Validando acesso…"/>;
-    if(mode==='reset'&&session)return <section className="formcard auth-reset"><h1>Nova senha</h1><form onSubmit={e=>submit(e,async f=>{
+    if(mode==='reset'&&session)return <section className="formcard auth-reset"><h1>{passwordSaved?'Validar acesso':'Nova senha'}</h1>{passwordSaved?
+      <><p>A senha nova foi salva. Valide seu acesso para continuar.</p><button disabled={busy} onClick={()=>void run(confirmNewPassword)}>Validar acesso</button></>:<form onSubmit={e=>submit(e,async f=>{
+      if(loginCoolingDown)return;
       if(f.get('senha')!==f.get('confirmar'))throw new Error('As senhas não coincidem.');
-      const {error}=await db.auth.updateUser({password:String(f.get('senha'))});if(error)throw error;
-      await load(session);
-      nav(initial);setMessage('Senha atualizada.');
-    })}><label>Nova senha<PasswordInput minimum={8} autocomplete="new-password"/></label><label>Confirmar senha<PasswordInput name="confirmar" minimum={8} autocomplete="new-password"/></label><button disabled={busy}><TextState text={busy?'Salvando…':'Salvar senha'}/></button></form></section>;
+      const {error}=await db.auth.updateUser({password:String(f.get('senha'))});
+      if(error?.status===429){
+        setLoginCoolingDown(true);throw new Error('Muitas tentativas de troca de senha. Aguarde pelo menos um minuto e tente novamente.');
+      }
+      if(error)throw error;
+      setPasswordSaved(true);
+      await confirmNewPassword();
+    })}><label>Nova senha<PasswordInput minimum={8} autocomplete="new-password"/></label><label>Confirmar senha<PasswordInput name="confirmar" minimum={8} autocomplete="new-password"/></label><button disabled={busy||loginCoolingDown}><TextState text={busy?'Salvando…':loginCoolingDown?'Aguarde para tentar de novo':'Salvar senha'}/></button></form>}</section>;
     if(mode==='terms'||mode==='privacy')return <section><h1>{mode==='terms'?'Termos de uso':'Política de privacidade'}</h1><p>Documento aguardando publicação pelo responsável pelo FoodLive.</p><a href="/">Voltar ao início</a></section>;
     if(session&&access?.state==='MFA_OBRIGATORIO')return <PlatformMfa db={db} onVerified={async()=>{
       const {data,error}=await db.auth.getSession();

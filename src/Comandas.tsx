@@ -3,12 +3,18 @@ import { SlidingTabs, TextState } from './Motion';
 import type { FormEvent, ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Icon, Skeleton } from './Design';
+import type { IconName } from './Design';
 import { saleMoney } from './DailySales';
 import { ThermalReceipt } from './ThermalReceipt';
 import { QrOrders } from './QrOrders';
 import { focusForm } from './formFocus';
 
 export const cashMethods={DINHEIRO:'Dinheiro',PIX:'Pix',DEBITO:'Cartão de débito',CREDITO:'Cartão de crédito',OUTRO:'Outro'} as const;
+type CashMethod=keyof typeof cashMethods;
+const paymentIcons:Record<CashMethod,IconName>={DINHEIRO:'cash',PIX:'pix',DEBITO:'card',CREDITO:'card',OUTRO:'more'};
+export function PaymentLabel({method}:{method:CashMethod}){
+  return <span className="with-icon"><Icon name={paymentIcons[method]}/>{cashMethods[method]}</span>;
+}
 export const currency=(value:unknown)=>saleMoney.format(Number(value??0));
 export const localTime=(date:string)=>new Date(date).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
 export const errorMessage=(error:unknown)=>{
@@ -342,9 +348,9 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
             <fieldset disabled={busy}>
               <legend>Como o cliente pagou?</legend>
               <p>Selecione a forma que o restaurante já recebeu.</p>
-              <div className="checkout-methods">{Object.entries(cashMethods).map(([value,label])=><label key={value}>
-                <input type="radio" name="forma" value={value} checked={method===value} onChange={()=>setMethod(value as keyof typeof cashMethods)} required/>
-                {label}
+              <div className="checkout-methods">{(Object.keys(cashMethods) as CashMethod[]).map(value=><label key={value}>
+                <input type="radio" name="forma" value={value} checked={method===value} onChange={()=>setMethod(value)} required/>
+                <PaymentLabel method={value}/>
               </label>)}</div>
             </fieldset>
             <label className="checkout-partial"><input type="checkbox" checked={partial} disabled={busy} onChange={event=>setPartial(event.target.checked)}/> Dividir pagamento</label>
@@ -362,7 +368,7 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
             {canReceive&&Number(values.pago)===0&&lineItems.every(item=>['CANCELADO','RECUSADO'].includes(item.status))&&<button className="ghost" disabled={busy} onClick={()=>setAction(action==='cancelar-comanda'?'':'cancelar-comanda')}>Cancelar comanda</button>}
           </div>}
           {details.pagamentos.length>0&&<details><summary>Recebimentos registrados ({details.pagamentos.length})</summary>
-            <ul className="admin-records">{details.pagamentos.map(p=><li key={p.id}><div><strong>{cashMethods[p.forma]} · {currency(p.valor)}</strong><p>{localTime(p.criado_em)}{p.estornado_em?' · Estornado'+(p.motivo_estorno?' · '+p.motivo_estorno:''):''}</p></div>
+            <ul className="admin-records">{details.pagamentos.map(p=><li key={p.id}><div><strong><PaymentLabel method={p.forma}/> · {currency(p.valor)}</strong><p>{localTime(p.criado_em)}{p.estornado_em?' · Estornado'+(p.motivo_estorno?' · '+p.motivo_estorno:''):''}</p></div>
               {open&&(canManage||canReceive)&&!p.estornado_em&&<button className="ghost" disabled={busy} onClick={()=>setAction(action==='estorno:'+p.id?'':'estorno:'+p.id)}>Estornar</button>}
             </li>)}</ul>
           </details>}

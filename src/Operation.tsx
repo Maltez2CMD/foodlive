@@ -136,10 +136,10 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
   const visibleNotices=onlyUnread?data.notificacoes.filter(n=>!n.lida_em):data.notificacoes;
 
   async function rpc(name: string, args: Record<string,unknown>) {
-    const {data: result,error} = await db.rpc(name,args);
+    const {data: result,error,status} = await db.rpc(name,args);
     if (error) {
       if(error.code==='PGRST202'&&(name==='movimentar_item'||name==='movimentar_pedido')) throw new Error('Aplique as migrações de operação no Supabase para atualizar o pedido.');
-      throw error;
+      throw Object.assign(error,{status});
     }
     return result;
   }
@@ -288,9 +288,10 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         change = queue => queue.filter(p => p.p_id !== next.p_id);
       } catch (error) {
         const msg = errorText(error);
-        if (!navigator.onLine || /fetch|network|timeout/i.test(msg)) {
+        const status=error&&typeof error==='object'&&'status' in error?error.status:undefined;
+        if (!navigator.onLine || [0,408,429,502,503,504].includes(Number(status)) || /fetch|network|timeout/i.test(msg)) {
           setMessage('Pedido guardado neste aparelho. Aguardando conexão com o servidor.');
-          await new Promise(resolve => setTimeout(resolve,5000));
+          await new Promise(resolve => setTimeout(resolve,status===429?60000:5000));
           change = queue => [...queue];
         } else {
           change = queue => queue.map(p => p.p_id === next.p_id ? {...p,erro:msg} : p);
@@ -563,7 +564,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
     {production&&<button type="button" className="ghost" disabled={sound} onClick={()=>void run(async()=>{audio.current??=new AudioContext();await audio.current.resume();setSound(true);})}>{sound?'Som ativado':'Ativar alerta sonoro'}</button>}
     {!composing&&primaryViews.length>0&&<SlidingTabs className={'task-nav'+(perfil==='GARCOM'?' waiter-nav':'')} label="Operação">
       {primaryViews.map(tab=><button key={tab} aria-pressed={view===tab} className={view===tab?'':'ghost'} onClick={()=>setView(tab)}>
-        {waiterView&&<Icon name={tab==='Mesas'?'tables':'orders'}/>} {tab==='Meus pedidos'?'Minhas comandas':tab}
+        {waiterView&&<Icon name={tab==='Mesas'?'tables':'orders'}/>} {tab==='Balcão'&&<Icon name="counter"/>} {tab==='Meus pedidos'?'Minhas comandas':tab}
       </button>)}
       {waiterView&&onProfile&&<button type="button" className="ghost" onClick={onProfile}><Icon name="people"/>Perfil</button>}
     </SlidingTabs>}

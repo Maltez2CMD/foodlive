@@ -3,7 +3,7 @@ import { TextState } from './Motion';
 ﻿import { useEffect,useRef,useState } from 'react';
 import type { FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { call, cashMethods, currency, errorMessage, localTime, newOperationId } from './Comandas';
+import { call, cashMethods, currency, errorMessage, localTime, newOperationId, PaymentLabel } from './Comandas';
 import { BottomSheet } from './BottomSheet';
 import { Icon, Skeleton } from './Design';
 import { watchChanges } from './realtime';
@@ -110,7 +110,7 @@ export function CashDesk({db,rid,onTables}:{db:SupabaseClient;rid:string;onTable
         </li>)}</ul>:<p className="cash-empty">Nenhum pedido pronto ou conta solicitada.</p>}
       </section>
       <section className="cash-turn">
-        <div className="panel-heading"><h2>Turno do caixa</h2><span className="cash-state">{turn?.fechado_em?'Fechado':turn?'Aberto':'Sem turno aberto'}</span></div>
+        <div className="panel-heading"><h2 className="with-icon"><Icon name="cash"/>Turno do caixa</h2><span className="cash-state">{turn?.fechado_em?'Fechado':turn?'Aberto':'Sem turno aberto'}</span></div>
         {turn&&<><p className="cash-turn-date">Abertura · {localTime(turn.aberto_em)}</p>
           <dl className="cash-totals">
             <div className="cash-balance"><dt>Dinheiro esperado</dt><dd>{detailsReady?currency(expected):'—'}</dd></div>
@@ -136,7 +136,7 @@ export function CashDesk({db,rid,onTables}:{db:SupabaseClient;rid:string;onTable
         {turn&&!detailsReady&&<Skeleton label="Carregando movimentações…"/>}
         {turn&&detailsReady&&<ul className="cash-entries">
           {!payments.length&&!moves.length&&<li className="cash-empty">Nenhuma movimentação registrada neste turno.</li>}
-          {payments.map(item=><li key={item.id}><span>{localTime(item.criado_em)} · {cashMethods[item.forma]}{item.estornado_em?' · Estornado':''}</span><strong>{currency(item.valor)}</strong></li>)}
+          {payments.map(item=><li key={item.id}><span>{localTime(item.criado_em)} · <PaymentLabel method={item.forma}/>{item.estornado_em?' · Estornado':''}</span><strong>{currency(item.valor)}</strong></li>)}
           {moves.map(item=><li key={item.id}><span>{localTime(item.criado_em)} · {item.tipo==='SANGRIA'?'Sangria':'Suprimento'} · {item.motivo}</span><strong>{currency(item.valor)}</strong></li>)}
         </ul>}
       </details></section>}
