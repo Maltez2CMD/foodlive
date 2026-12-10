@@ -341,7 +341,7 @@ function App() {
   if(allowed&&(superAdmin||manager||cash)){
     return <><a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
       <AppShell name={restaurant?.nome??'FoodLive'} identity={roleNames[i!.perfil]} logo={logo} items={destinations} active={active} select={navigate} theme={theme} toggle={toggleTheme} profile={profile}>
-        <main id="conteudo" className="shell-main" tabIndex={-1}>{alert}<RoleGuide role={i!.perfil} label={roleNames[i!.perfil]}/><ViewRecovery resetKey={workspace}>
+        <main id="conteudo" className="shell-main" tabIndex={-1}>{alert}{workspace!=='new-order'&&<RoleGuide role={i!.perfil} label={roleNames[i!.perfil]}/>}<ViewRecovery resetKey={workspace}>
           {superAdmin?<Suspense fallback={<Skeleton/>}><PlatformPage key={workspace} page={workspace} db={db} restaurants={access!.restaurants} reload={reload}/></Suspense>:restaurant&&i&&<>
             {manager&&workspace==='overview'&&<>
               {owner&&restaurant.onboarding_etapa!==null&&restaurant.onboarding_etapa<8&&<aside className="setup-banner"><div><strong>Configuração inicial</strong><p>Continue a preparação do restaurante de onde parou.</p></div><button className="ghost" onClick={()=>{setSettingsView('assistente');navigate('setup');}}>Continuar</button></aside>}
@@ -374,9 +374,11 @@ function App() {
               {['products','categories','extras'].includes(workspace)&&<SlidingTabs className="task-nav" label="Cardápio">{[['products','Produtos'],['categories','Categorias'],['extras','Adicionais']].map(([id,label])=><button key={id} className={workspace===id?'':'ghost'} aria-pressed={workspace===id} onClick={()=>navigate(id)}>{label}</button>)}</SlidingTabs>}
               <Admin key={catalogTab} db={db} rid={restaurant.id} owner={owner} initialTab={catalogTab} fixedTab startCreating={workspace==='table-setup'}/>
             </>}
-            {(manager||cash)&&workspace!=='tables'&&operated&&<button className="text-button" onClick={()=>navigate('tables')}>← Voltar às comandas</button>}
+            {(manager||cash)&&workspace!=='tables'&&operated&&(workspace!=='new-order'||!selectedTable)&&<button className="text-button" onClick={()=>navigate('tables')}>← Voltar às comandas</button>}
             {(manager||cash)&&operated&&<Operation key={i.id+workspace} db={db} actor={{...i,restaurante_id:restaurant.id}} delay={restaurant.limite_atraso}
               initialView={operationView} kitchenMode={workspace==='kitchen'} selectedTable={workspace==='new-order'?selectedTable:undefined}
+              onBackToTables={workspace==='new-order'?()=>navigate('tables'):undefined}
+              orderTools={<ThemeButton theme={theme} toggle={toggleTheme}/>}
               onOpenTable={id=>{setSelectedTable(id);navigate('tables');}}/>}
           </>}
         </ViewRecovery></main>
@@ -390,7 +392,7 @@ function App() {
     <main id="conteudo" tabIndex={-1} className={allowed&&operated&&i?.perfil==='GARCOM'?'waiter-main':undefined}>
       {alert}
       {allowed&&operated&&restaurant&&i?<><div className="page-title compact-title"><div><h1>{restaurant.nome}</h1></div></div>{i.perfil!=='GARCOM'&&<RoleGuide role={i.perfil} label={roleNames[i.perfil]}/>}
-        <Operation key={i.id} db={db} actor={{...i,restaurante_id:restaurant.id}} delay={restaurant.limite_atraso} onProfile={()=>{
+        <Operation key={i.id} db={db} actor={{...i,restaurante_id:restaurant.id}} delay={restaurant.limite_atraso} orderTools={<ThemeButton theme={theme} toggle={toggleTheme}/>} onProfile={()=>{
           if(profileMenu.current){profileMenu.current.open=true;profileMenu.current.querySelector('summary')?.focus();}
         }}/></>:renderAccess()}
 
