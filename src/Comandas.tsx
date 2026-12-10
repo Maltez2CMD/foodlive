@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { Icon, Skeleton } from './Design';
 import { saleMoney } from './DailySales';
 import { ThermalReceipt } from './ThermalReceipt';
+import { QrOrders } from './QrOrders';
 import { focusForm } from './formFocus';
 
 export const cashMethods={DINHEIRO:'Dinheiro',PIX:'Pix',DEBITO:'Cartão de débito',CREDITO:'Cartão de crédito',OUTRO:'Outro'} as const;
@@ -175,7 +176,7 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
     if(inFlight.current)return;
     inFlight.current=true;
     setBusy(true);setDetailError('');setMessage('');
-    void task().then(async()=>{setMessage(success);await refresh();await refreshDetails();})
+    void task().then(async()=>{setMessage(success);await Promise.all([refresh(),refreshDetails()]);})
       .catch(error=>setDetailError(errorMessage(error))).finally(()=>{inFlight.current=false;setBusy(false);});
   }
   const current=details?.comanda;
@@ -235,6 +236,7 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
     </>}
   </>;
   const tableDetails=selected&&table&&<>
+      {!historyOnly&&!historical&&<QrOrders db={db} mesa={selected}/>}
       {detailError&&<p ref={focusForm} tabIndex={-1} role="alert" className="notice checkout-payment-region">{detailError} {canReceive&&detailError.includes('Abra o caixa')&&<button type="button" className="ghost" onClick={onCash}>Ir ao caixa</button>}</p>}
       {message&&<p role="status" className="access-success">{message}</p>}
       {!details?!detailError&&<Skeleton label="Consultando comanda…"/>:<>
@@ -312,7 +314,16 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
         {current&&values&&tab==='Pagamento'&&<section ref={focusForm} className="checkout-payment-region" tabIndex={-1} aria-label="Pagamento da comanda">
           <dl className="tab-totals"><div><dt>Total</dt><dd>{currency(values.total)}</dd></div><div><dt>Recebido</dt><dd>{currency(values.pago)}</dd></div><div><dt>Saldo pendente</dt><dd>{currency(balance)}</dd></div></dl>
           {Number(values.pago)>0&&<p>Pago em {Array.from(new Set(details.pagamentos.filter(payment=>!payment.estornado_em).map(payment=>cashMethods[payment.forma]))).join(', ')}</p>}
-          {open&&values.pendentes>0&&<p role="status">Faltam {values.pendentes} item(ns). <button className="ghost" type="button" onClick={()=>setTab('Pedidos')}>Ver pedidos</button></p>}
+          {open&&values.pendentes>0&&<div className="sheet-form">
+            <p role="status">Confira estes itens antes de receber.</p>
+            <ul className="admin-records">{lineItems.filter(item=>['NOVO','PREPARANDO','PRONTO'].includes(item.status)).map(item=><li key={item.id}>
+              <div><strong>{item.quantidade} × {item.nome}</strong><p>{itemStatus(item)} · {item.setor}</p></div>
+              {canReceive&&item.status==='PRONTO'&&<button type="button" disabled={busy} onClick={()=>execute(async()=>{
+                await call(db,'movimentar_item',{p_item:item.id,p_acao:'ENTREGUE'});
+              },'Entrega confirmada.')}>Confirmar entrega</button>}
+            </li>)}</ul>
+            <button className="ghost" type="button" onClick={()=>setTab('Pedidos')}>Ver pedidos</button>
+          </div>}
           {open&&canReceive&&balance>0&&values.pendentes===0&&!action&&<form className="sheet-form checkout-payment" onSubmit={event=>{
             event.preventDefault();
             if(inFlight.current||!method||valueToReceive<=0||valueToReceive>balance)return;
@@ -330,6 +341,7 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
           }}>
             <fieldset disabled={busy}>
               <legend>Como o cliente pagou?</legend>
+              <p>Selecione a forma que o restaurante já recebeu.</p>
               <div className="checkout-methods">{Object.entries(cashMethods).map(([value,label])=><label key={value}>
                 <input type="radio" name="forma" value={value} checked={method===value} onChange={()=>setMethod(value as keyof typeof cashMethods)} required/>
                 {label}
@@ -339,7 +351,7 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
             {partial&&<label>Valor desta parte<input ref={focusForm} type="number" inputMode="decimal" min=".01" max={balance.toFixed(2)} step=".01" value={paymentAmount} disabled={busy} onChange={event=>setPaymentAmount(event.target.value)} required/></label>}
             {method==='DINHEIRO'&&<label>Dinheiro entregue (opcional)<input type="number" inputMode="decimal" min={valueToReceive.toFixed(2)} max="9999999999.99" step=".01" value={cashTendered} disabled={busy} onChange={event=>setCashTendered(event.target.value)}/></label>}
             {method==='DINHEIRO'&&cashTendered&&<p role="status">Troco <strong>{currency(Math.max(0,Math.round(Number(cashTendered)*100)-Math.round(valueToReceive*100))/100)}</strong></p>}
-            <button disabled={busy||!method}>{busy?'Registrando…':closesAccount?'Confirmar recebimento e fechar':'Registrar pagamento parcial'}</button>
+            <button disabled={busy||!method}>{busy?'Registrando…':closesAccount?'Registrar pagamento e fechar':'Registrar pagamento parcial'}</button>
           </form>}
           {open&&canReceive&&balance===0&&values.pendentes===0&&!action&&<button disabled={busy} onClick={()=>execute(async()=>{
             await call(db,'encerrar_atendimento',{p_atendimento:current.id});setHistorical(current.id);
@@ -383,7 +395,7 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
       </>}
   </>;
   return <div className={splitView?'tables-module checkout-split':'tables-module'}>
-    <div className="checkout-tables">{tableList}</div>
+    <div className="checkout-tables">{!historyOnly&&!selected&&<QrOrders db={db}/>}{tableList}</div>
     {splitView?<aside className="checkout-details" aria-label="Detalhes da comanda">
       {table&&tableDetails?<><div className="sheet-heading"><h2>{table.nome}</h2><button type="button" className="icon-button" aria-label="Limpar seleção" onClick={()=>setSelected('')}><Icon name="close"/></button></div><div className="sheet-body">{tableDetails}</div></>:<p>Selecione uma mesa para conferir a comanda.</p>}
     </aside>:table&&tableDetails&&<Drawer title={table.nome} onClose={()=>setSelected('')}>{tableDetails}</Drawer>}

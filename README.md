@@ -34,6 +34,14 @@ Depois de um acesso online bem-sucedido, o aparelho do garçom guarda o cardápi
 
 O pedido local recebe um UUID e fica na fila até a confirmação do servidor. Ao reconectar, o mesmo UUID é reapresentado. Se houver mudança de preço, indisponibilidade ou encerramento da mesa, revise o pedido com o cardápio e o atendimento atuais. A central de pendências permite reenviar ou descartar a tentativa. O painel de produção depende de conexão.
 
+## Planos e QR das mesas
+
+O Super-admin altera o plano em **Restaurantes → Configurações**. O proprietário abre **QR das mesas** para visualizar, baixar ou imprimir os códigos. Gere os QRs no endereço que os clientes vão usar, pois o código inclui o domínio exibido no navegador.
+
+O plano **Cardápio QR** dá acesso ao cadastro e à consulta pública do menu. O **FoodLive PDV** também permite chamadas e solicitações pelo QR, que aparecem para a equipe no painel de operação. A cozinha só recebe o pedido após a aprovação. O PDV admite dez funcionários ativos por restaurante. Contas já ativas acima desse limite são preservadas na migração.
+
+Para homologar, aponte o frontend e a variável GASTROFLOW_TEST_DATABASE_URL para um ambiente separado. Aplique as migrações nesse ambiente e rode scripts/verify.ps1. Teste também uma foto publicada no Storage e a leitura do PNG com um celular, usando o domínio de homologação.
+
 ## Backup e recuperação
 
 - Antes da atualização, confira a política de backup do projeto e faça um backup verificável de banco, incluindo schemas de negócio e Auth conforme os recursos do ambiente Supabase. Registre a última migração aplicada.

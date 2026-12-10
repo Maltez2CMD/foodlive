@@ -4,6 +4,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {"source":"/r/:slug","destination":"/index.html"},
+    {"source":"/mesa/:token","destination":"/index.html"},
     {"source":"/plataforma","destination":"/index.html"},
     {"source":"/apresentacao","destination":"/index.html"},
     {"source":"/termos","destination":"/index.html"},

@@ -127,6 +127,10 @@ begin
   perform public.movimentar_item(iid,'PREPARANDO');
   if (select status from public.pedido_itens where id=iid) is distinct from 'PREPARANDO'
     then raise exception 'O pedido não avançou para preparo'; end if;
+  perform set_config('request.jwt.claim.sub',caixa,true);
+  if not exists(select 1 from public.pedido_itens where id=iid and status='PREPARANDO') then
+    raise exception 'Balcão não enxerga item para liberar';
+  end if;
   perform public.movimentar_item(iid,'PRONTO');
   perform set_config('request.jwt.claim.sub',gerente,true);
   begin

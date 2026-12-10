@@ -32,8 +32,12 @@ import './style.css';
 import './premium.css';
 import './login.css';
 
+const qrToken=/^\/mesa\/([a-f0-9-]{36})\/?$/i.exec(location.pathname)?.[1];
+const QrMenu=lazy(()=>import('./QrMenu'));
+const QrAdmin=lazy(()=>import('./QrAdmin').then(module=>({default:module.QrAdmin})));
 const configuredClient = (()=>{
-  try { return createClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_ANON_KEY); }
+  try { return createClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_ANON_KEY,
+    qrToken?{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'foodlive-public-menu'}}:undefined); }
   catch { return undefined; }
 })();
 const db = configuredClient!;
@@ -62,7 +66,7 @@ function App() {
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const workspaceFromHash=()=>location.hash.startsWith('#/')&&location.hash!=='#/notices'?location.hash.slice(2):platform?'platform-overview':'overview';
-  const [workspace,setWorkspace]=useState(workspaceFromHash);
+  const [workspaceState,setWorkspace]=useState(workspaceFromHash);
   const [selectedTable,setSelectedTable]=useState('');
   const [settingsView,setSettingsView]=useState<'dados'|'assistente'|'fiscal'>('dados');
   function navigate(id:string){
@@ -194,8 +198,10 @@ function App() {
   const i=access?.identity;
   const restaurant=access?.restaurants.find(r=>r.id===i?.restaurante_id);
   const owner=i?.perfil==='PROPRIETARIO';
+  const basic=owner&&restaurant?.plano==='CARDAPIO_QR';
+  const workspace=basic&&!['qr','products','categories','extras','table-setup','sectors'].includes(workspaceState)?'products':workspaceState;
   const manager=owner||i?.perfil==='GERENTE';
-  const canManageTeam=managesTeam(i?.perfil,i?.pode_gerenciar_equipe);
+  const canManageTeam=!basic&&managesTeam(i?.perfil,i?.pode_gerenciar_equipe);
   const wrongRoute=(platform&&i?.perfil!=='SUPER_ADMIN')||(teamSlug&&restaurant?.slug!==teamSlug);
   const superAdmin=i?.perfil==='SUPER_ADMIN';
   const allowed=!!i&&!wrongRoute&&mode!=='reset'&&mode!=='terms'&&mode!=='privacy';
@@ -216,6 +222,11 @@ function App() {
     {id:'health',label:'Saúde do sistema',icon:'panel',group:'Gerenciamento'},
       {id:'installation',label:'Instalação de clientes',icon:'settings',group:'Gerenciamento'},
     {id:'settings',label:'Configurações gerais',icon:'settings',group:'Gerenciamento'},
+  ]:basic?[
+    {id:'products',label:'Cardápio',icon:'menu',group:'Restaurante'},
+    {id:'qr',label:'QR das mesas',icon:'tables',group:'Restaurante'},
+    {id:'table-setup',label:'Cadastro de mesas',icon:'tables',group:'Restaurante'},
+    {id:'sectors',label:'Setores e ambientes',icon:'settings',group:'Restaurante'},
   ]:[
     ...(!cash?[
       {id:'overview',label:'Visão geral',icon:'dashboard',group:'Principal'},
@@ -226,10 +237,12 @@ function App() {
     ] as Destination[]:[]),
     ...(cash?[
       {id:'tables',label:'Comandas',icon:'tables',group:'Caixa'},
+      {id:'orders',label:i?.perfil==='BALCAO'?'Retirada de pedidos':'Pedidos prontos',icon:'orders',group:'Caixa'},
       {id:'cash',label:'Recebimentos',icon:'chart',group:'Caixa'},
       {id:'history',label:'Histórico',icon:'orders',group:'Caixa'},
     ] as Destination[]:[]),
     ...(owner?[
+      {id:'qr',label:'QR das mesas',icon:'tables',group:'Restaurante'},
       {id:'cash',label:'Recebimentos',icon:'chart',group:'Caixa'},
       {id:'history',label:'Histórico de comandas',icon:'orders',group:'Caixa'},
     ] as Destination[]:[]),
@@ -280,8 +293,8 @@ function App() {
   const profile=session&&<details className="profile-menu" ref={profileMenu}>
     <summary aria-label="Menu da conta" title={profileName}>{initials}</summary>
     <div className="t-dropdown" data-origin="top-right"><strong>{profileName}</strong>{i&&<small>{roleNames[i.perfil]??i.perfil}</small>}
-      <button className="ghost" onClick={()=>nav('reset')}>Alterar senha</button>
-      {manager&&<button className="ghost" onClick={shareTeam}>Compartilhar acesso da equipe</button>}
+      <button className="ghost" onClick={()=>{profileMenu.current?.removeAttribute('open');nav('reset');}}><Icon name="lock"/>Alterar senha</button>
+      {manager&&!basic&&<button className="ghost" onClick={()=>{profileMenu.current?.removeAttribute('open');shareTeam();}}><Icon name="people"/>Compartilhar acesso da equipe</button>}
       <Install/>
       <button className="ghost" disabled={busy} onClick={()=>signOut()}>Sair deste dispositivo</button>
       <button className="ghost" disabled={busy} onClick={()=>{if(window.confirm('Encerrar suas sessões em todos os dispositivos?'))signOut('global');}}>Sair de todos os dispositivos</button>
@@ -306,7 +319,7 @@ function App() {
       if(error)throw error;
       await load(data.session);
     }}/>;
-    if(session&&!i)return <section className="formcard"><h1>Acesso ao FoodLive</h1><p>{access?.state==='SUSPENSO'?'O restaurante está suspenso.':access?.state==='INATIVO'?'Seu acesso está inativo.':!navigator.onLine?'Conecte-se para validar a sessão.':!access?'Não foi possível validar o acesso. Tente novamente.':platform?'Use uma conta autorizada a acessar a plataforma.':'Solicite acesso ao administrador do FoodLive.'}</p></section>;
+    if(session&&!i)return <section className="formcard"><h1>Acesso ao FoodLive</h1><p>{access?.state==='PLANO_SEM_PDV'?'O restaurante está no plano Cardápio QR.':access?.state==='SUSPENSO'?'O restaurante está suspenso.':access?.state==='INATIVO'?'Seu acesso está inativo.':!navigator.onLine?'Conecte-se para validar a sessão.':!access?'Não foi possível validar o acesso. Tente novamente.':platform?'Use uma conta autorizada a acessar a plataforma.':'Solicite acesso ao administrador do FoodLive.'}</p></section>;
     if(i&&wrongRoute)return <section><h1>Acesso restrito</h1><p>Use o endereço correspondente ao seu perfil.</p><a href={superAdmin?'/plataforma':'/'}>Abrir minha área</a></section>;
     const showGallery = !platform && !teamSlug && (mode === 'home' || mode === 'login');
     const teamEntry=!!teamSlug&&mode==='team';
@@ -341,8 +354,9 @@ function App() {
   if(allowed&&(superAdmin||manager||cash)){
     return <><a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
       <AppShell name={restaurant?.nome??'FoodLive'} identity={roleNames[i!.perfil]} logo={logo} items={destinations} active={active} select={navigate} theme={theme} toggle={toggleTheme} profile={profile}>
-        <main id="conteudo" className="shell-main" tabIndex={-1}>{alert}{workspace!=='new-order'&&<RoleGuide role={i!.perfil} label={roleNames[i!.perfil]}/>}<ViewRecovery resetKey={workspace}>
+        <main id="conteudo" className="shell-main" tabIndex={-1}>{alert}{!basic&&workspace!=='new-order'&&workspace!=='qr'&&<RoleGuide role={i!.perfil} label={roleNames[i!.perfil]}/>}<ViewRecovery resetKey={workspace}>
           {superAdmin?<Suspense fallback={<Skeleton/>}><PlatformPage key={workspace} page={workspace} db={db} restaurants={access!.restaurants} reload={reload}/></Suspense>:restaurant&&i&&<>
+            {owner&&workspace==='qr'&&<Suspense fallback={<Skeleton label="Carregando QR das mesas…"/>}><QrAdmin key={restaurant.id} db={db} restaurant={restaurant}/></Suspense>}
             {manager&&workspace==='overview'&&<>
               {owner&&restaurant.onboarding_etapa!==null&&restaurant.onboarding_etapa<8&&<aside className="setup-banner"><div><strong>Configuração inicial</strong><p>Continue a preparação do restaurante de onde parou.</p></div><button className="ghost" onClick={()=>{setSettingsView('assistente');navigate('setup');}}>Continuar</button></aside>}
               <Dashboard db={db} rid={restaurant.id} timezone={restaurant.fuso??'America/Sao_Paulo'} onTable={id=>{setSelectedTable(id);navigate('tables');}}/>
@@ -370,7 +384,7 @@ function App() {
                 :<Admin db={db} rid={restaurant.id} owner={owner} initialTab="config" fixedTab/>}
             </>}
             {manager&&catalogTab&&<>
-              {['table-setup','sectors'].includes(workspace)&&<button className="text-button" onClick={()=>navigate('setup')}>← Configurações</button>}
+              {!basic&&['table-setup','sectors'].includes(workspace)&&<button className="text-button" onClick={()=>navigate('setup')}>← Configurações</button>}
               {['products','categories','extras'].includes(workspace)&&<SlidingTabs className="task-nav" label="Cardápio">{[['products','Produtos'],['categories','Categorias'],['extras','Adicionais']].map(([id,label])=><button key={id} className={workspace===id?'':'ghost'} aria-pressed={workspace===id} onClick={()=>navigate(id)}>{label}</button>)}</SlidingTabs>}
               <Admin key={catalogTab} db={db} rid={restaurant.id} owner={owner} initialTab={catalogTab} fixedTab startCreating={workspace==='table-setup'}/>
             </>}
@@ -403,7 +417,7 @@ function App() {
 createRoot(document.getElementById('root')!).render(<ViewRecovery>{
   /^\/apresentacao\/?$/.test(location.pathname)
     ? <Suspense fallback={<Skeleton label="Carregando a apresentação…"/>}><Presentation/></Suspense>
-    : configuredClient?<App/>:<main><section className="formcard" role="alert"><h1>FoodLive indisponível</h1><p>O endereço do banco de dados ou a chave pública estão faltando na publicação.</p></section></main>
+    : configuredClient?qrToken?<Suspense fallback={<Skeleton label="Carregando cardápio…"/>}><QrMenu db={configuredClient} token={qrToken}/></Suspense>:<App/>:<main><section className="formcard" role="alert"><h1>FoodLive indisponível</h1><p>O endereço do banco de dados ou a chave pública estão faltando na publicação.</p></section></main>
 }</ViewRecovery>,
 );
 

@@ -32,9 +32,12 @@ export function CashDesk({db,rid,onTables}:{db:SupabaseClient;rid:string;onTable
   const turn=turns?.find(row=>row.id===(chosen||active?.id));
 
   async function load(isCurrent=()=>true){
-    const {data,error}=await db.from('caixas').select('*').eq('restaurante_id',rid).order('aberto_em',{ascending:false}).limit(60);
+    const [{data,error},queueResult]=await Promise.all([
+      db.from('caixas').select('*').eq('restaurante_id',rid).order('aberto_em',{ascending:false}).limit(60),
+      db.rpc('fila_do_caixa'),
+    ]);
     if(error)throw error;
-    const queueResult=await db.rpc('fila_do_caixa');if(queueResult.error)throw queueResult.error;
+    if(queueResult.error)throw queueResult.error;
     if(isCurrent()){setTurns(data??[]);setQueue(queueResult.data??[]);}
   }
   useEffect(()=>{

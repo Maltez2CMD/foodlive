@@ -9,6 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export type Restaurant = {
   id:string; nome:string; slug:string; ativo:boolean; tipo:string|null; whatsapp:string|null;
   limite_atraso:number; fuso?:string; onboarding_etapa:number|null; criado_em:string|null; logo:string|null;
+  plano?:'CARDAPIO_QR'|'PDV'; funcionarios_ativos?:number;
 };
 type Props = {db:SupabaseClient;reload:()=>Promise<void>};
 type Owner = {id:string;nome:string;login:string;ativo:boolean};
@@ -160,8 +161,8 @@ export function Platform({db,restaurants,reload,onNavigate=()=>{}}: Props&{resta
       </div>
       {visible.length===0&&<p className="admin-empty" role="status">{restaurants.length?'Nenhum restaurante corresponde aos filtros.':'Nenhum restaurante cadastrado.'}</p>}
       <label>Ordenar por<select value={sort} onChange={e=>{setSort(e.target.value);setListPage(0);}}><option value="nome">Nome</option><option value="equipe">Quantidade de funcionários</option></select></label>
-      <div className="sales-table-wrap"><table className="sales-table"><thead><tr>{['Restaurante','Proprietário','Contato','Cadastro','Equipe','Mensalidade','Vencimento','Financeiro','Acesso',''].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{visible.map(r=><tr key={r.id}>
-        <td>{r.nome}</td><td>{r.proprietario??'Não vinculado'}</td><td>{r.whatsapp??'—'}</td><td>{r.criado_em?.slice(0,10)??'—'}</td><td>{r.funcionarios}</td><td>{r.isento?'Isento':r.mensalidade==null?'Sem contrato':Number(r.mensalidade).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</td><td>{r.proximo_vencimento??'—'}</td><td>{r.situacao_financeira}</td><td>
+      <div className="sales-table-wrap"><table className="sales-table"><thead><tr>{['Restaurante','Plano','Proprietário','Contato','Cadastro','Equipe','Mensalidade','Vencimento','Financeiro','Acesso',''].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{visible.map(r=><tr key={r.id}>
+        <td>{r.nome}</td><td>{restaurants.find(restaurant=>restaurant.id===r.id)?.plano==='CARDAPIO_QR'?'Cardápio QR':'FoodLive PDV'}</td><td>{r.proprietario??'Não vinculado'}</td><td>{r.whatsapp??'—'}</td><td>{r.criado_em?.slice(0,10)??'—'}</td><td>{r.funcionarios}</td><td>{r.isento?'Isento':r.mensalidade==null?'Sem contrato':Number(r.mensalidade).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</td><td>{r.proximo_vencimento??'—'}</td><td>{r.situacao_financeira}</td><td>
         <span className={'admin-status'+(r.ativo?' is-active':'')}>{r.ativo?'Ativo':'Suspenso'}</span></td>
         <td><button className="ghost" aria-label={'Abrir '+r.nome} onClick={()=>selectRestaurant(r.id)}>Abrir</button></td>
       </tr>)}</tbody></table></div><div className="catalog-pages"><button disabled={!listPage} onClick={()=>setListPage(n=>n-1)}>Anterior</button><button disabled={platformRows.length<=20} onClick={()=>setListPage(n=>n+1)}>Próxima</button></div>
@@ -220,6 +221,13 @@ export function Platform({db,restaurants,reload,onNavigate=()=>{}}: Props&{resta
       </div>}
       {detail==='equipe'&&<AccessManagement key={restaurant.id} db={db} restaurant={restaurant} owners={owners} onChange={refresh}/>}
       {detail==='configuracoes'&&<div className="admin-detail-block">
+        <form key={restaurant.id+restaurant.plano} onSubmit={event=>form(event,async fields=>{
+          await rpc('plataforma_alterar_plano',{p_restaurante:restaurant.id,p_plano:fields.get('plano')});
+          await reload();await refresh();
+        })}>
+          <label>Plano do restaurante<select name="plano" defaultValue={restaurant.plano??'PDV'}><option value="CARDAPIO_QR">Cardápio QR</option><option value="PDV">FoodLive PDV</option></select></label>
+          <button disabled={busy}>Salvar plano</button>
+        </form>
         <p>{[restaurant.tipo,restaurant.whatsapp,restaurant.criado_em&&new Date(restaurant.criado_em).toLocaleDateString('pt-BR')].filter(Boolean).join(' · ')||'Dados comerciais a configurar'}</p>
         <p><a href={'/r/'+restaurant.slug}>Abrir página da equipe</a></p>
         <button className={restaurant.ativo?'ghost admin-danger':'ghost'} disabled={busy} onClick={()=>execute(async()=>{

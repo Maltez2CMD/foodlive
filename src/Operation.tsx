@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Icon, Skeleton } from './Design';
 import { BottomSheet } from './BottomSheet';
+import { QrOrders } from './QrOrders';
 import { configurePush, pushKey } from './push';
 import { readLocal, writeLocal, updateLocal } from './offline';
 import { catalogKind } from './catalog-kind';
@@ -20,7 +21,7 @@ type Option = Row & { grupo_id: string; preco: number; disponivel: boolean };
 type Line = { id: string; produto_id: string; preco: number; quantidade: number; observacoes: string; adicionais: {id: string; preco: number}[] };
 type Pending = { p_id: string; p_atendimento: string; p_itens: Line[]; erro?: string };
 type Item = Row & { direto_na_conta?:boolean; pedido_id: string; setor_id: string; quantidade: number; status: string; observacoes: string; criado_em: string; preco: number; pedido_item_adicionais: (Row & {preco:number})[]; movimentacoes_itens: {novo:string;motivo:string|null;criado_em:string;usuario_id:string}[] };
-type Order = { id: string; atendimento_id: string; garcom_id: string };
+type Order = { id: string; atendimento_id: string; garcom_id: string; origem?:'GARCOM'|'QR' };
 type Service = { id: string; mesa_id: string; aberto_em:string; encerrado_em: string | null; garcom_responsavel_id?:string|null; pagamento_solicitado_em?:string|null };
 type Notice = { id: string; tipo: string; lida_em: string | null; item_id: string; criado_em: string | null };
 type Snapshot = {
@@ -379,7 +380,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
     if(view==='Meus pedidos')return !terminal(i.status);
     if (history) return terminal(i.status)&&(!historyMesa||data.atendimentos.some(a=>a.mesa_id===historyMesa&&a.id===data.pedidos.find(p=>p.id===i.pedido_id)?.atendimento_id));
     if (view === 'Mesas') return order?.atendimento_id === service;
-    if (view === 'Balcão' || perfil === 'BALCAO') return i.status === 'PRONTO';
+    if (view === 'Balcão' || perfil === 'BALCAO') return perfil==='BALCAO'?!terminal(i.status):i.status==='PRONTO';
     if(mesaFilter&&!data.atendimentos.some(a=>a.id===order?.atendimento_id&&a.mesa_id===mesaFilter))return false;
     if(employeeFilter&&order?.garcom_id!==employeeFilter)return false;
     if(period&&Date.parse(i.criado_em)<now-Number(period)*86400000)return false;
@@ -516,6 +517,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         return <article key={item.id} className={'item-ticket order-ticket'+(late?' late':'')}>
           <small>{onOpenTable&&order?.atendimento_id?<button className='text-button ticket-table-link' onClick={()=>{const mesa=data.atendimentos.find(a=>a.id===order.atendimento_id)?.mesa_id;if(mesa)onOpenTable(mesa);}}>{tableName(order.atendimento_id)}</button>:tableName(order?.atendimento_id)}{!waiterView&&` · Pedido ${item.pedido_id.slice(0,8)} · ${sectorsById.get(item.setor_id)?.nome??'Setor'}`}{production&&' · '+noticeDate.format(new Date(item.criado_em))}</small>
           <strong>{item.quantidade} × {item.nome}</strong>{!waiterView&&staffById.has(order?.garcom_id??'')&&<span>{staffById.get(order?.garcom_id??'')}</span>}
+          {order?.origem==='QR'&&<small>QR da mesa</small>}
           {!!item.pedido_item_adicionais?.length&&<span>{item.pedido_item_adicionais.map(a=>a.nome).join(', ')}</span>}
           {item.observacoes&&<p>{item.observacoes}</p>}{history&&<details><summary>Movimentações</summary>{[...(item.movimentacoes_itens??[])].sort((a,b)=>Date.parse(a.criado_em)-Date.parse(b.criado_em)).map((event,index)=><p key={event.criado_em+'-'+index}>{event.novo} · {new Date(event.criado_em).toLocaleString('pt-BR')} · {staffById.get(event.usuario_id)??event.usuario_id?.slice(0,8)??'Sistema'}{event.motivo&&' · '+event.motivo}</p>)}</details>}
           <div className="ticket-meta"><span className="order-tag" data-order-status={item.status}>{item.direto_na_conta&&item.status==='ENTREGUE'?'Na conta':statusLabel[item.status]??item.status}</span>
@@ -523,7 +525,9 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
             {!production&&!waiterView&&<strong>{money.format(amount(item))}</strong>}
           </div>
           {!production&&!waiterView&&firstForOrder&&orderItems.length>1&&<small>Total do pedido: {money.format(orderTotal)}</small>}
-          {!history&&online&&(manager||production||canDeliver)&&<div className="operation-actions">
+          {!history&&online&&(manager||production||canDeliver||perfil==='BALCAO')&&<div className="operation-actions">
+            {perfil==='BALCAO'&&['NOVO','PREPARANDO'].includes(item.status)&&<button disabled={busy} onClick={()=>action(item.id,'PRONTO')}>Pronto para retirada</button>}
+            {perfil==='BALCAO'&&!canDeliver&&item.status==='PRONTO'&&<button disabled={busy} onClick={()=>action(item.id,'ENTREGUE')}>Confirmar retirada</button>}
             {(manager||production)&&item.status==='NOVO'&&<button disabled={busy} onClick={()=>action(item.id,'PREPARANDO')}>Iniciar preparo</button>}
             {(manager||production)&&item.status==='PREPARANDO'&&<button disabled={busy} onClick={()=>action(item.id,'PRONTO')}>Marcar pronto</button>}
             {manager&&['NOVO','PREPARANDO'].includes(item.status)&&<form onSubmit={e=>{e.preventDefault();action(item.id,'RECUSADO',String(new FormData(e.currentTarget).get('motivo')));}}><input name="motivo" aria-label="Motivo da recusa" placeholder="Motivo da recusa" maxLength={500} required/><button className="ghost" disabled={busy}>Recusar</button></form>}
@@ -580,6 +584,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         </ul>}
       </div></BottomSheet>}
       {waiter && view==='Mesas' && <>
+        <QrOrders db={db} mesa={activeService?.mesa_id} atendimento={activeService?.id}/>
         {!service&&selectedTable&&onBackToTables&&<button type="button" className="ghost" onClick={onBackToTables}>Voltar às comandas</button>}
         {!service&&!selectedTable&&(waiterView?<div className="waiter-tables">
           <div className="waiter-table-group"><h3>Mesas abertas <span>{openTables.length}</span></h3>
