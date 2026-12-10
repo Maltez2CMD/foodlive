@@ -356,8 +356,8 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
 
   const tableService = (mesa: string) => data.atendimentos.find(a => a.mesa_id === mesa && !a.encerrado_em);
   const tableName = (atendimento?: string) => data.mesas.find(m => m.id === data.atendimentos.find(a => a.id === atendimento)?.mesa_id)?.nome ?? 'Mesa';
-  const activeService=data.atendimentos.find(a=>a.id===service);
-  const canAdd=!activeService?.pagamento_solicitado_em&&(!waiterView||!activeService||activeService.garcom_responsavel_id===id);
+  const activeService=data.atendimentos.find(row=>row.id===service);
+  const canAdd=!!activeService&&!activeService.encerrado_em&&!activeService.pagamento_solicitado_em&&(!waiterView||activeService.garcom_responsavel_id===id);
   const kitchenDisplay=production||kitchenMode;
   const ordersById=new Map(data.pedidos.map(order=>[order.id,order]));
   const staffById=new Map(data.usuarios.map(user=>[user.id,user.nome]));
@@ -408,7 +408,8 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
   });
   const cartCount = cart.reduce((total,line)=>total+line.quantidade,0);
   const cartTotal = cart.reduce((total,line)=>total+lineAmount(line),0);
-  const openTables = data.mesas.filter(m=>tableService(m.id));
+  const openTables = data.mesas.filter(m=>tableService(m.id)).sort((a,b)=>
+    Number(tableService(b.id)?.garcom_responsavel_id===id)-Number(tableService(a.id)?.garcom_responsavel_id===id));
   const freeTables = data.mesas.filter(m=>m.ativo&&!tableService(m.id));
   const categoriesById=new Map(data.categorias.map(row=>[row.id,row]));
   const sectorsById=new Map(data.setores.map(row=>[row.id,row]));
@@ -463,14 +464,14 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
   }
   function renderTable(m:Snapshot['mesas'][number]){
     const active=tableService(m.id);
-    const other=waiterView&&!!active&&active.garcom_responsavel_id!==id;
-    const status=!active?'Livre':active.pagamento_solicitado_em?'Aguardando pagamento':other?'Outro atendente':waiterView?'Minha mesa':'Aberta';
-    return <button type="button" key={m.id} className={active?'':'ghost'} disabled={busy||other||(!online&&!active)} onClick={()=>void run(async()=>{
+    const own=active?.garcom_responsavel_id===id;
+    const other=waiterView&&!!active&&!own;
+    const status=!active?'Livre':active.pagamento_solicitado_em?'Aguardando pagamento':!waiterView?'Aberta':own?'Sua mesa':active.garcom_responsavel_id?'Outro atendente':'Sem responsável';
+    return <button type="button" key={m.id} className="ghost" data-table-status={active?.pagamento_solicitado_em?'payment':other?'other':active?'owned':'free'} disabled={busy||other||(!online&&!active)} onClick={()=>void run(async()=>{
       setService(active?.id??await rpc('abrir_atendimento',{p_mesa:m.id}));
       await refresh();
     })}><Icon name="tables"/><strong>{m.nome}</strong><small>{status}</small>
-      {active&&<span>{Math.max(0,Math.floor((now-Date.parse(active.aberto_em))/60000))} min</span>}
-      {active&&manager&&<span>{money.format(tabTotal(active.id))}</span>}
+      {active&&(manager||own)&&online&&<span>{money.format(tabTotal(active.id))}</span>}
     </button>;
   }
   function renderTicket(item:Item){
@@ -494,7 +495,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
           {!production&&!waiterView&&firstForOrder&&orderItems.length>1&&<small>Total do pedido: {money.format(orderTotal)}</small>}
           {!history&&online&&(manager||production||canDeliver)&&<div className="operation-actions">
             {(manager||production)&&item.status==='NOVO'&&<button disabled={busy} onClick={()=>action(item.id,'PREPARANDO')}>Iniciar preparo</button>}
-            {(manager||production)&&['NOVO','PREPARANDO'].includes(item.status)&&<button disabled={busy} onClick={()=>action(item.id,'PRONTO')}>Marcar pronto</button>}
+            {(manager||production)&&item.status==='PREPARANDO'&&<button disabled={busy} onClick={()=>action(item.id,'PRONTO')}>Marcar pronto</button>}
             {manager&&['NOVO','PREPARANDO'].includes(item.status)&&<form onSubmit={e=>{e.preventDefault();action(item.id,'RECUSADO',String(new FormData(e.currentTarget).get('motivo')));}}><input name="motivo" aria-label="Motivo da recusa" placeholder="Motivo da recusa" maxLength={500} required/><button className="ghost" disabled={busy}>Recusar</button></form>}
             {manager&&view==='Mesas'&&item.direto_na_conta&&item.status==='ENTREGUE'&&<button className='ghost' disabled={busy} onClick={()=>removeFromTab(item)}>Remover da conta</button>}
             {manager&&['NOVO','PREPARANDO'].includes(item.status)&&<button className="ghost" disabled={busy} onClick={()=>{const motivo=window.prompt('Motivo do cancelamento:')?.trim();if(motivo)action(item.id,'CANCELADO',motivo);}}>Cancelar item</button>}
@@ -561,10 +562,10 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         {service&&<>
         <div className="active-table">
           <button className="text-button" disabled={busy||cartCount>0} onClick={()=>{setService('');closeEditor();setFilter('');setCategory('');setMenuKind('TODOS');}}>← Mesas</button>
-          <h3>{tableName(service)}</h3><span className="order-tag">{money.format(tabTotal(service))} {waiterView?'nos seus pedidos':'na conta'}</span>
+          <h3>{tableName(service)}</h3>{online&&<span className="order-tag">{money.format(tabTotal(service))} {waiterView?'nos seus pedidos':'na conta'}</span>}
           {manager&&cartCount>0&&<button type="button" className="text-button" onClick={()=>cartHeading.current?.focus()}>Ver carrinho · {cartCount}</button>}
         </div>
-        {!canAdd&&<p className="notice">{activeService?.pagamento_solicitado_em?'Aguardando pagamento. O caixa pode reabrir a comanda.':'Esta comanda foi transferida para outro atendente.'}</p>}
+        {!canAdd&&<p className="notice">{activeService?.pagamento_solicitado_em?'Aguardando pagamento. O caixa pode reabrir a comanda.':activeService?.encerrado_em?'Comanda encerrada.':'A comanda não está disponível para novos pedidos.'}</p>}
         {canAdd&&<><div className={waiterView?'waiter-order':''}><div className="waiter-catalog">
         <div className="operation-actions waiter-search">
           <input aria-label="Buscar produto" placeholder="Buscar produto" value={filter} onChange={e=>setFilter(e.target.value)}/>

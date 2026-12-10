@@ -68,7 +68,7 @@ begin
   select restaurante_id into rid from public.identidade() where perfil in ('BALCAO','CAIXA');
   if rid is null or p_id is null then raise exception 'Acesso reservado ao caixa'; end if;
   select encerrado_em is not null into encerrada from public.atendimentos
-    where restaurante_id=rid and id=p_comanda and cancelado_em is null for update;
+    where restaurante_id=rid and id=p_comanda and encerrado_em is not null and cancelado_em is null for update;
   if not found then raise exception 'Comanda indisponível'; end if;
   select * into anterior from public.tentativas_impressao where id=p_id and restaurante_id=rid and atendimento_id=p_comanda and operador=auth.uid();
   if found then

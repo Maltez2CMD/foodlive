@@ -1,15 +1,5 @@
 alter table public.atendimentos
-  add column garcom_responsavel_id uuid,
-  add column cancelado_em timestamptz check (cancelado_em is null or encerrado_em is not null),
-  add foreign key (restaurante_id,garcom_responsavel_id) references public.usuarios(restaurante_id,id);
-
--- Prefer the first recorded order. Recover historical ownership only when unambiguous.
-update public.atendimentos a set garcom_responsavel_id=coalesce(
-  (select p.garcom_id from public.pedidos p where p.restaurante_id=a.restaurante_id and p.atendimento_id=a.id
-    order by p.criado_em,p.id limit 1),
-  (select min(g.garcom_id::text)::uuid from public.atendimentos_garcons g
-    where g.restaurante_id=a.restaurante_id and g.atendimento_id=a.id having count(*)=1)
-);
+  add column cancelado_em timestamptz check (cancelado_em is null or encerrado_em is not null);
 
 create or replace function public.abrir_atendimento(p_mesa uuid) returns uuid
 language plpgsql security definer set search_path='' as $$
@@ -45,7 +35,7 @@ begin
   return new;
 end $$;
 
-create function public.transferir_responsavel(p_comanda uuid,p_garcom uuid,p_motivo text) returns void
+create or replace function public.transferir_responsavel(p_comanda uuid,p_garcom uuid,p_motivo text) returns void
 language plpgsql security definer set search_path='' as $$
 declare rid uuid; a public.atendimentos%rowtype;
 begin
@@ -66,7 +56,7 @@ end $$;
 revoke all on function public.transferir_responsavel(uuid,uuid,text) from public,anon;
 grant execute on function public.transferir_responsavel(uuid,uuid,text) to authenticated;
 
-create function public.garcons_para_transferencia() returns table(id uuid,nome text)
+create or replace function public.garcons_para_transferencia() returns table(id uuid,nome text)
 language sql stable security definer set search_path='' as $$
   select u.id,u.nome from public.identidade() i join public.usuarios u on u.restaurante_id=i.restaurante_id
   where i.perfil in ('PROPRIETARIO','GERENTE','BALCAO','CAIXA') and u.perfil='GARCOM' and u.ativo
@@ -85,7 +75,7 @@ language sql stable security definer set search_path='' as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id',m.id,'nome',m.nome,'ativo',m.ativo,'capacidade',m.capacidade,'ambiente',m.ambiente,
     'comanda',a.id,'aberto_em',a.aberto_em,'pagamento_solicitado_em',a.pagamento_solicitado_em,
-    'total',v.total,'pago',v.pago,'pedidos_ativos',q.total,'atendente',u.nome
+    'total',v.total,'pago',v.pago,'pedidos_ativos',q.total,'atendente',u.nome,'responsavel_definido',a.garcom_responsavel_id is not null
   ) order by m.nome),'[]'::jsonb)
   from public.mesas m
   left join public.atendimentos a on (a.restaurante_id,a.mesa_id)=(m.restaurante_id,m.id) and a.encerrado_em is null
@@ -95,8 +85,7 @@ language sql stable security definer set search_path='' as $$
     where p.restaurante_id=m.restaurante_id and p.atendimento_id=a.id and x.status in ('NOVO','PREPARANDO','PRONTO')) q on true
   left join lateral (select us.nome from public.atendimentos_garcons ag join public.usuarios us
     on (us.restaurante_id,us.id)=(ag.restaurante_id,ag.garcom_id)
-    where ag.restaurante_id=m.restaurante_id and ag.atendimento_id=a.id
-    order by (us.id=a.garcom_responsavel_id) desc nulls last, us.nome limit 1) u on true
+    where ag.restaurante_id=m.restaurante_id and ag.atendimento_id=a.id and us.id=a.garcom_responsavel_id) u on true
   where m.restaurante_id=p_restaurante and public.financeiro_do(p_restaurante)
 $$;
 
