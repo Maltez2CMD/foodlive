@@ -45,7 +45,7 @@ export function QrOrders({db,mesa,atendimento,onOpen}:{db:SupabaseClient;mesa?:s
     setBusy(id);setError('');
     void Promise.resolve(db.rpc(rpc,args)).then(({data,error:failure})=>{
       if(failure)throw failure;
-      if(rpc==='abrir_atendimento'&&typeof data==='string')onOpen?.(data);
+      if((rpc==='abrir_atendimento'||rpc==='qr_aceitar_chamada')&&typeof data==='string')onOpen?.(data);
       return refresh();
     }).catch(failure=>setError(failure.message??String(failure))).finally(()=>setBusy(''));
   }

@@ -65,6 +65,8 @@ begin
   end;
   perform set_config('request.jwt.claim.sub','b1000000-0000-0000-0000-000000000003',true);
   atendimento:=public.abrir_atendimento(mesa_a);
+  reset role;
+  update public.atendimentos set garcom_responsavel_id=null where id=atendimento;
   set local role anon;
   perform set_config('request.jwt.claim.sub','',true);
   cartao:=public.qr_cardapio(token_a);
@@ -113,7 +115,7 @@ begin
   end;
   perform set_config('request.jwt.claim.sub','b1000000-0000-0000-0000-000000000003',true);
   if exists(select 1 from public.pedidos where id in (pedido_a,pedido_b)) then raise exception 'Pedido gravado antes de aprovação'; end if;
-  if jsonb_array_length(public.qr_fila()->'pedidos')<>3 or jsonb_array_length(public.qr_fila()->'chamadas')<>1 then
+  if jsonb_array_length(public.qr_fila()->'pedidos')<>0 or jsonb_array_length(public.qr_fila()->'chamadas')<>1 then
     raise exception 'Fila do garçom incompleta';
   end if;
   chamada_em:=(public.qr_fila()->'chamadas'->0->>'criado_em')::timestamptz;
@@ -125,7 +127,9 @@ begin
     if sqlerrm<>'Somente o garçom pode aceitar chamados' then raise; end if;
   end;
   perform set_config('request.jwt.claim.sub','b1000000-0000-0000-0000-000000000003',true);
-  if public.qr_aceitar_chamada(mesa_a,chamada_em) is distinct from mesa_a then raise exception 'Chamado não foi registrado na mesa'; end if;
+  if public.qr_aceitar_chamada(mesa_a,chamada_em) is distinct from atendimento then raise exception 'Chamado não reaproveitou a comanda aberta'; end if;
+  if not exists(select 1 from public.atendimentos where id=atendimento and garcom_responsavel_id=auth.uid())
+    or jsonb_array_length(public.qr_fila()->'pedidos')<>3 then raise exception 'Garçom não assumiu a comanda e seus pedidos'; end if;
   if jsonb_array_length(public.qr_fila()->'chamadas')<>0 then raise exception 'Chamada atendida ainda visível'; end if;
   reset role;
   update public.produtos set disponivel=false where id='b6000000-0000-0000-0000-000000000001';
