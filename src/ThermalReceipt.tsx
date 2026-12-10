@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 const paperKey=(restaurantId:string)=>'foodlive-thermal-paper/'+restaurantId;
 
-export function ThermalReceipt({ children,restaurantId='plataforma',register }: { children: ReactNode;restaurantId?:string;register?:(id:string,failed:boolean)=>Promise<boolean> }) {
+export function ThermalReceipt({ children,restaurantId='plataforma',register,label }: { children: ReactNode;restaurantId?:string;register?:(id:string,failed:boolean)=>Promise<boolean>;label?:string }) {
   const receipt = useRef<HTMLDivElement>(null);
   const printFrame = useRef<HTMLIFrameElement | null>(null);
   const [paper, setPaper] = useState(() => {
@@ -57,7 +57,7 @@ export function ThermalReceipt({ children,restaurantId='plataforma',register }: 
     }
   }
 
-  return <details className="receipt"><summary>{register?'Comprovante não fiscal':'Impressão de teste'}</summary>
+  return <details className="receipt"><summary>{label??(register?'Comprovante não fiscal':'Impressão de teste')}</summary>
     <div ref={receipt}>{children}</div>
     <div className="operation-actions">
       <label>Papel térmico<select value={paper} onChange={event => {

@@ -28,7 +28,7 @@ self.addEventListener('push', event => {
   let payload = {};
   try { payload = event.data?.json() ?? {}; } catch { /* Use the generic notification. */ }
   event.waitUntil(self.registration.showNotification('FoodLive', {
-    body: payload.body || 'Há uma atualização na operação.',
+    body: payload.body || 'Há uma atualização na operação.', data:{chamada:payload.chamada===true},
     icon:'/icon-192.png', badge:'/icon-192.png', tag:payload.tag || 'gastroflow',
   }));
 });
@@ -36,6 +36,12 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil((async () => {
     const tabs = await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    if(event.notification.data?.chamada){
+      const app=tabs.find(tab=>tab.url.startsWith(self.location.origin+'/')&&!new URL(tab.url).pathname.startsWith('/mesa/'));
+      if(app){app.postMessage({tipo:'ABRIR_CHAMADOS'});await app.focus();}
+      else await self.clients.openWindow('/#/notices');
+      return;
+    }
     if (tabs.length) await tabs[0].focus();
     else await self.clients.openWindow('/');
   })());

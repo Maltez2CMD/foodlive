@@ -30,7 +30,10 @@ Deno.serve(async req => {
       if(!allowed.test(row.subscription.endpoint)) continue;
       try {
         await webpush.sendNotification(row.subscription,JSON.stringify({
-          body:labels[entry.tipo]??'Há uma atualização na operação.',tag:entry.id,
+          body:entry.tipo==='CHAMADA_MESA'&&row.mesa
+            ? `${String(row.mesa).slice(0,80)} precisa de atendimento.`
+            : labels[entry.tipo]??'Há uma atualização na operação.',
+          tag:entry.id,chamada:entry.tipo==='CHAMADA_MESA',
         }),{vapidDetails:{subject,publicKey,privateKey},TTL:120,timeout:4500});
       } catch (error) {
         const status=Number((error as {statusCode?:number}).statusCode);

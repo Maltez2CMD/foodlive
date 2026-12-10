@@ -5,13 +5,14 @@ import './qr.css';
 
 type Queue = {
   chamadas:{mesa_id:string;mesa:string;criado_em:string}[];
+  reservas:{mesa_id:string;mesa:string}[];
   pedidos:{id:string;mesa_id:string;mesa:string;atendimento_id:string;criado_em:string;itens:{
     nome:string;quantidade:number;preco:number;observacoes?:string;adicionais:{nome:string;preco:number}[];
   }[]}[];
 };
-const empty:Queue={chamadas:[],pedidos:[]};
+const empty:Queue={chamadas:[],reservas:[],pedidos:[]};
 
-export function QrOrders({db,mesa,atendimento}:{db:SupabaseClient;mesa?:string;atendimento?:string}) {
+export function QrOrders({db,mesa,atendimento,onOpen}:{db:SupabaseClient;mesa?:string;atendimento?:string;onOpen?:(id:string)=>void}) {
   const [queue,setQueue]=useState(empty);
   const [busy,setBusy]=useState('');
   const [error,setError]=useState('');
@@ -27,7 +28,7 @@ export function QrOrders({db,mesa,atendimento}:{db:SupabaseClient;mesa?:string;a
     const unseen=data.chamadas.find(c=>!known.current.has(c.mesa_id+c.criado_em));
     if(unseen)setAnnouncement(unseen.mesa+' chamou o garçom');
     known.current=new Set(data.chamadas.map(c=>c.mesa_id+c.criado_em));
-    setQueue(data);
+    setQueue({...empty,...data});
   }
   useEffect(()=>{
     let current=true;
@@ -42,18 +43,21 @@ export function QrOrders({db,mesa,atendimento}:{db:SupabaseClient;mesa?:string;a
   function act(id:string,rpc:string,args:Record<string,unknown>){
     if(busy)return;
     setBusy(id);setError('');
-    void Promise.resolve(db.rpc(rpc,args)).then(({error:failure})=>{
-      if(failure)throw failure;return refresh();
+    void Promise.resolve(db.rpc(rpc,args)).then(({data,error:failure})=>{
+      if(failure)throw failure;
+      if(rpc==='abrir_atendimento'&&typeof data==='string')onOpen?.(data);
+      return refresh();
     }).catch(failure=>setError(failure.message??String(failure))).finally(()=>setBusy(''));
   }
   const requests=queue.pedidos.filter(p=>(!mesa||p.mesa_id===mesa)&&(!atendimento||p.atendimento_id===atendimento));
   const calls=queue.chamadas.filter(c=>!mesa||c.mesa_id===mesa);
   return <>
     <span className="qr-sr" role="status">{announcement}</span>
-    {(calls.length>0||requests.length>0||error)&&<section className="qr-team-queue" aria-label="QR das mesas">
+    {(calls.length>0||queue.reservas.length>0||requests.length>0||error)&&<section className="qr-team-queue" aria-label="QR das mesas">
       <h3>QR das mesas</h3>
       {error&&<p role="alert" className="notice">{error}</p>}
-      {calls.map(c=><article key={c.mesa_id}><strong>{c.mesa} chamou o garçom</strong><button type="button" className="ghost" disabled={!!busy} onClick={()=>act(c.mesa_id,'qr_atender',{p_mesa:c.mesa_id})}>Marcar atendida</button></article>)}
+      {onOpen&&calls.map(c=><article key={c.mesa_id}><strong>{c.mesa} precisa de atendimento</strong><button type="button" disabled={!!busy} onClick={()=>act(c.mesa_id,'qr_aceitar_chamada',{p_mesa:c.mesa_id,p_chamada_em:c.criado_em})}>Aceitar chamado</button></article>)}
+      {onOpen&&queue.reservas.map(c=><article key={c.mesa_id}><strong>{c.mesa} reservada para você</strong><button type="button" disabled={!!busy} onClick={()=>act(c.mesa_id,'abrir_atendimento',{p_mesa:c.mesa_id})}>Abrir comanda</button></article>)}
       {requests.map(p=><details key={p.id}>
         <summary>{p.mesa} · Nova solicitação pelo QR</summary>
         <ul>{p.itens.map((item,index)=><li key={index}><strong>{item.quantidade} × {item.nome} · {saleMoney.format(item.quantidade*(Number(item.preco)+item.adicionais.reduce((s,a)=>s+Number(a.preco),0)))}</strong>{item.adicionais.length>0&&<p>{item.adicionais.map(a=>a.nome).join(', ')}</p>}{item.observacoes&&<p>{item.observacoes}</p>}</li>)}</ul>

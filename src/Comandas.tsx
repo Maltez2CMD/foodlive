@@ -377,9 +377,10 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
           {action.startsWith('estorno:')&&<form ref={focusForm} key={action} className="sheet-form" onSubmit={e=>form(e,data=>{
             execute(async()=>{await call(db,'estornar_pagamento',{p_id:action.slice(8),p_motivo:String(data.get('motivo'))});setAction('');},'Pagamento estornado.');
           })}><label>Motivo do estorno<input name="motivo" minLength={2} maxLength={240} required/></label><button disabled={busy}>Confirmar estorno</button></form>}
-          {canReceive&&!open&&balance===0&&values.pendentes===0&&!current.cancelado_em&&<ThermalReceipt key={current.id} restaurantId={rid} register={async(id,failed)=>await call(db,'registrar_impressao',{p_id:id,p_comanda:current.id,p_falha:failed})}>
+          {canReceive&&values.pendentes===0&&!current.cancelado_em&&(open?lineItems.length>0:balance===0)&&<ThermalReceipt key={current.id+String(open)} restaurantId={rid} label={open?'Imprimir conferência da conta':'Comprovante não fiscal'} register={async(id,failed)=>await call(db,'registrar_impressao',{p_id:id,p_comanda:current.id,p_falha:failed})}>
             <h3>{restaurantName}</h3>
             <p><strong>DOCUMENTO NÃO FISCAL</strong></p>
+            {open&&<p>Conferência da conta · Pagamento em aberto</p>}
             <p>{table.nome} · Comanda #{current.id.slice(0,8)}</p>
             <p>Atendentes {Array.from(new Set(details.pedidos.map(order=>order.atendente))).join(', ')||table.atendente||'Sem pedidos'}</p>
             <p>{open?'Em aberto desde':'Encerrada em'} {localTime(current.encerrado_em??current.aberto_em)}</p>
@@ -388,7 +389,7 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
             <hr/>
             <p>Subtotal {currency(values.subtotal)} · Desconto {currency(current.desconto)} · Serviço {currency(current.servico)}</p>
             <p><strong>Total {currency(values.total)}</strong></p>
-            <p>Recebido {currency(values.pago)} · Saldo {currency(balance)}</p>
+            <p>Recebido {currency(values.pago)} · {open?'A pagar':'Saldo'} {currency(balance)}</p>
             {details.pagamentos.filter(payment=>!payment.estornado_em).map(payment=><p key={payment.id}>{cashMethods[payment.forma]} · {currency(payment.valor)}{payment.dinheiro_entregue!=null&&<> · Troco {currency(Number(payment.dinheiro_entregue)-Number(payment.valor))}</>}</p>)}
           </ThermalReceipt>}
         </section>}

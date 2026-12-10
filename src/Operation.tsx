@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { Icon, Skeleton } from './Design';
 import { BottomSheet } from './BottomSheet';
 import { QrOrders } from './QrOrders';
-import { configurePush, pushKey } from './push';
+import { configurePush } from './push';
 import { readLocal, writeLocal, updateLocal } from './offline';
 import { catalogKind } from './catalog-kind';
 import type { CatalogKind } from './catalog-kind';
@@ -23,7 +23,7 @@ type Pending = { p_id: string; p_atendimento: string; p_itens: Line[]; erro?: st
 type Item = Row & { direto_na_conta?:boolean; pedido_id: string; setor_id: string; quantidade: number; status: string; observacoes: string; criado_em: string; preco: number; pedido_item_adicionais: (Row & {preco:number})[]; movimentacoes_itens: {novo:string;motivo:string|null;criado_em:string;usuario_id:string}[] };
 type Order = { id: string; atendimento_id: string; garcom_id: string; origem?:'GARCOM'|'QR' };
 type Service = { id: string; mesa_id: string; aberto_em:string; encerrado_em: string | null; garcom_responsavel_id?:string|null; pagamento_solicitado_em?:string|null };
-type Notice = { id: string; tipo: string; lida_em: string | null; item_id: string; criado_em: string | null };
+type Notice = { id: string; tipo: string; lida_em: string | null; item_id: string|null; mesa_id?:string|null; criado_em: string | null };
 type Snapshot = {
   mesas: (Row & {ativo: boolean})[]; setores: (Row & {ativo: boolean})[]; categorias: (Row & {ativo: boolean;tipo_cardapio?:CatalogKind|null})[];
   produtos: Product[]; grupos_adicionais: Group[]; opcoes_adicionais: Option[];
@@ -43,7 +43,7 @@ function orderId(): string {
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const statusLabel:Record<string,string>={NOVO:'Recebido',PREPARANDO:'Em preparo',PRONTO:'Pronto',ENTREGUE:'Entregue',CANCELADO:'Cancelado',RECUSADO:'Recusado'};
-const noticeLabel:Record<string,string>={NOVO:'Novo item',PRONTO:'Item pronto',RECUSADO:'Item recusado',ATRASO:'Item em atraso'};
+const noticeLabel:Record<string,string>={NOVO:'Novo item',PRONTO:'Item pronto',RECUSADO:'Item recusado',ATRASO:'Item em atraso',CHAMADA_MESA:'Chamado de atendimento'};
 const noticeDate=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'});
 const activeStages=['NOVO','PREPARANDO','PRONTO'];
 const amount = (item:Item) => item.quantidade*(Number(item.preco)+(item.pedido_item_adicionais??[]).reduce((sum,extra)=>sum+Number(extra.preco),0));
@@ -69,7 +69,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
   const [orderSearch,setOrderSearch]=useState('');
   const [statusFilter,setStatusFilter]=useState('');
   const [onlyUnread,setOnlyUnread]=useState(false);
-  const [sheet,setSheet]=useState<'cart'|'notices'>();
+  const [sheet,setSheet]=useState<'cart'|'notices'|undefined>(()=>waiterView&&location.hash==='#/notices'?'notices':undefined);
   const [mesaFilter,setMesaFilter]=useState('');
   const [employeeFilter,setEmployeeFilter]=useState('');
   const [period,setPeriod]=useState('');
@@ -100,6 +100,14 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
   const [pending, setPending] = useState<Pending[]>([]);
   const [restored, setRestored] = useState(false);
   const [product, setProduct] = useState<Product>();
+  useEffect(()=>{
+    if(!waiterView||!navigator.serviceWorker)return;
+    const openCalls=(event:MessageEvent)=>{
+      if(event.data?.tipo==='ABRIR_CHAMADOS'&&!product&&sheet!=='cart')setSheet('notices');
+    };
+    navigator.serviceWorker.addEventListener('message',openCalls);
+    return ()=>navigator.serviceWorker.removeEventListener('message',openCalls);
+  },[waiterView,product,sheet]);
   const [editingLine, setEditingLine] = useState<Line>();
   const savingDraft=useRef(false);
   const [reviewing,setReviewing]=useState('');
@@ -421,6 +429,11 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
   });
   const cartCount = cart.reduce((total,line)=>total+line.quantidade,0);
   const cartTotal = cart.reduce((total,line)=>total+lineAmount(line),0);
+  function openCallAttendance(attendance:string){
+    if(!cartCount&&!product){setView('Mesas');setService(attendance);setSheet(undefined);}
+    setMessage('Comanda aberta. A mesa está sob seu atendimento.');
+    void refresh().catch(error=>setMessage(errorText(error)));
+  }
   const composing=waiter&&view==='Mesas'&&!!service;
   const draftCounts=new Map<string,number>();
   const latestDraft=new Map<string,Line>();
@@ -568,23 +581,24 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         ].map(([label,value])=><article key={label}><strong>{value}</strong> {label}</article>)}
       </div>}
       {waiterView&&sheet==='notices'&&<BottomSheet title="Notificações" onClose={()=>setSheet(undefined)}><div className="notification-center">
+        <QrOrders db={db} onOpen={openCallAttendance}/>
         {message&&<p className="notice" role="status">{message}</p>}
         <div className="notification-toolbar"><p role="status">{unread===0?'Tudo lido':`${unread} ${unread===1?'aviso não lido':'avisos não lidos'}`}</p>
           <div className="operation-actions" role="group" aria-label="Filtrar notificações"><button type="button" className="ghost" aria-pressed={!onlyUnread} onClick={()=>setOnlyUnread(false)}>Todas</button><button type="button" className="ghost" aria-pressed={onlyUnread} onClick={()=>setOnlyUnread(true)}>Não lidas</button></div>
-          <details><summary>Avisos neste aparelho</summary><div className="operation-actions"><button type="button" className="ghost" disabled={sound} onClick={()=>void run(async()=>{audio.current??=new AudioContext();await audio.current.resume();setSound(true);})}>{sound?'Som ativado':'Ativar som'}</button>{pushKey&&<><button type="button" disabled={busy||!online} onClick={()=>void run(async()=>{await configurePush(db,true);setMessage('Notificações deste aparelho ativadas.');})}>Ativar notificações push</button><button type="button" className="ghost" disabled={busy||!online} onClick={()=>void run(async()=>{await configurePush(db,false);setMessage('Notificações deste aparelho desativadas.');})}>Desativar push</button></>}</div></details>
+          <details><summary>Avisos neste aparelho</summary><div className="operation-actions"><button type="button" className="ghost" disabled={sound} onClick={()=>void run(async()=>{audio.current??=new AudioContext();await audio.current.resume();setSound(true);})}>{sound?'Som ativado':'Ativar som'}</button><><button type="button" disabled={busy||!online} onClick={()=>void run(async()=>{await configurePush(db,true);setMessage('Notificações deste aparelho ativadas.');})}>Ativar notificações push</button><button type="button" className="ghost" disabled={busy||!online} onClick={()=>void run(async()=>{await configurePush(db,false);setMessage('Notificações deste aparelho desativadas.');})}>Desativar push</button></></div></details>
         </div>
         {!visibleNotices.length?<p className="admin-empty">{onlyUnread?'Nenhuma notificação por ler.':'Os avisos da operação aparecerão aqui.'}</p>:<ul className="notification-list">
           {visibleNotices.map(n=>{
             const item=data.pedido_itens.find(i=>i.id===n.item_id);
             return <li key={n.id} data-unread={!n.lida_em}>
-              <div><strong>{noticeLabel[n.tipo]??n.tipo}{item&&` · ${item.nome}`}</strong><div className="notification-meta"><span>{n.lida_em?'Lida':'Não lida'}</span>{n.criado_em&&<time dateTime={n.criado_em}>{noticeDate.format(new Date(n.criado_em))}</time>}</div></div>
+              <div><strong>{noticeLabel[n.tipo]??n.tipo}{item&&` · ${item.nome}`}{n.mesa_id&&` · ${data.mesas.find(m=>m.id===n.mesa_id)?.nome??'Mesa'}`}</strong><div className="notification-meta"><span>{n.lida_em?'Lida':'Não lida'}</span>{n.criado_em&&<time dateTime={n.criado_em}>{noticeDate.format(new Date(n.criado_em))}</time>}</div></div>
               {!n.lida_em&&<button type="button" className="ghost" disabled={busy||!online} onClick={()=>void run(async()=>{await rpc('ler_notificacao',{p_id:n.id});await refresh();})}>Marcar como lida</button>}
             </li>;
           })}
         </ul>}
       </div></BottomSheet>}
       {waiter && view==='Mesas' && <>
-        <QrOrders db={db} mesa={activeService?.mesa_id} atendimento={activeService?.id}/>
+        {sheet!=='notices'&&<QrOrders db={db} mesa={activeService?.mesa_id} atendimento={activeService?.id} onOpen={waiterView?openCallAttendance:undefined}/>}
         {!service&&selectedTable&&onBackToTables&&<button type="button" className="ghost" onClick={onBackToTables}>Voltar às comandas</button>}
         {!service&&!selectedTable&&(waiterView?<div className="waiter-tables">
           <div className="waiter-table-group"><h3>Mesas abertas <span>{openTables.length}</span></h3>

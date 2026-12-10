@@ -12,7 +12,7 @@ import { lazy, Suspense, useRef } from 'react';
 const PlatformPage=lazy(()=>import('./PlatformAdmin').then(module=>({default:module.PlatformPage})));
 const Presentation=lazy(()=>import('./Presentation'));
 const FiscalSettings=lazy(()=>import('./FiscalSettings').then(module=>({default:module.FiscalSettings})));
-import { configurePush, pushKey } from './push';
+import { configurePush } from './push';
 import { Install } from './Install';
 import { clearLocalAccess, readLocal, writeLocal } from './offline';
 import { AppShell, Icon, PasswordInput, Skeleton, ThemeButton } from './Design';
@@ -64,6 +64,12 @@ function App() {
   const cachedIdentity=useRef<{id:string;restaurante_id:string|null}|null>(null);
   const [ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false);
+  const [loginCoolingDown,setLoginCoolingDown]=useState(false);
+  useEffect(()=>{
+    if(!loginCoolingDown)return;
+    const timer=window.setTimeout(()=>setLoginCoolingDown(false),60000);
+    return ()=>clearTimeout(timer);
+  },[loginCoolingDown]);
   const [message,setMessage]=useState('');
   const workspaceFromHash=()=>location.hash.startsWith('#/')&&location.hash!=='#/notices'?location.hash.slice(2):platform?'platform-overview':'overview';
   const [workspaceState,setWorkspace]=useState(workspaceFromHash);
@@ -179,6 +185,7 @@ function App() {
   }
   function nav(next:Mode){setMode(next);setMessage('');}
   async function auth(f:FormData) {
+    if(loginCoolingDown&&mode!=='recover')return;
     const password=String(f.get('senha')??'');
     const login=val(f,'login').toLowerCase();
     const email=platform&&login.includes('@') ? login : mode==='team'
@@ -191,7 +198,11 @@ function App() {
       setMessage('Se a conta estiver cadastrada, você receberá o link de recuperação.');
     } else {
       const {data,error}=await db.auth.signInWithPassword({email,password});
-      if(error)throw new Error(error.status===429?'Muitas tentativas. Aguarde alguns minutos.':error.status&&error.status<500?'Confira o usuário e a senha.':'Não foi possível entrar. Verifique a conexão e tente novamente.');
+      if(error?.status===429){
+        setLoginCoolingDown(true);
+        throw new Error('Muitas tentativas de acesso. Aguarde pelo menos um minuto antes de tentar novamente.');
+      }
+      if(error)throw new Error(error.status&&error.status<500?'Confira o usuário e a senha.':'Não foi possível entrar. Verifique a conexão e tente novamente.');
       await load(data.session);
     }
   }
@@ -265,7 +276,7 @@ function App() {
         const pending=await readLocal<unknown[]>(i.restaurante_id+'/'+session.user.id+'/fila').catch(()=>undefined);
         if(pending?.length&&!window.confirm('Existem pedidos pendentes neste aparelho. Sair agora e descartar essa fila local?'))return;
       }
-      if(pushKey&&navigator.onLine&&'PushManager' in window)await configurePush(db,false).catch(()=>undefined);
+      if(navigator.onLine&&'PushManager' in window)await configurePush(db,false).catch(()=>undefined);
       const {error}=await db.auth.signOut({scope});if(error)throw error;
       setSession(null);setAccess(undefined);setWorkspace('overview');nav(initial);
     });
@@ -341,7 +352,7 @@ function App() {
           {mode==='team'?<>{!platform&&!teamSlug&&<label>Restaurante<input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" required/></label>}<label>{platform?'Usuário ou e-mail do Super-admin':'Usuário'}<input name="login" required autoComplete="username" autoCapitalize="none" spellCheck={false}/></label></>:<label>E-mail<input name="email" type="email" required autoComplete="email"/></label>}
           {mode!=='recover'&&<label>Senha<PasswordInput/></label>}
           {!platform&&mode!=='recover'&&mode!=='team'&&<button type="button" className="text-button recovery-link" onClick={()=>nav('recover')}>Esqueci minha senha</button>}
-          <button disabled={busy}><TextState text={busy?'Processando…':mode==='recover'?'Enviar link':'Entrar'}/></button>
+          <button disabled={busy||(loginCoolingDown&&mode!=='recover')}><TextState text={busy?'Processando…':mode==='recover'?'Enviar link':loginCoolingDown?'Aguarde para tentar de novo':'Entrar'}/></button>
         </form>
         {!platform&&!teamEntry&&<nav className="auth-nav" aria-label="Tipo de acesso">
           {mode!=='login'&&mode!=='home'&&<button className="text-button" onClick={()=>nav('login')}>{mode==='recover'?'Voltar ao login':'Acesso do proprietário'}</button>}

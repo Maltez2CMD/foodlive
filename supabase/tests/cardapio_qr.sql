@@ -39,7 +39,7 @@ declare
   token_b constant uuid:='b7000000-0000-0000-0000-000000000002';
   cliente_a uuid:=gen_random_uuid(); cliente_b uuid:=gen_random_uuid();
   pedido_a uuid:=gen_random_uuid(); pedido_b uuid:=gen_random_uuid(); pedido_expirado uuid:=gen_random_uuid();
-  atendimento uuid; sessao uuid; cartao jsonb;
+  atendimento uuid; sessao uuid; cartao jsonb; chamada_em timestamptz;
   itens constant jsonb:='[{"produto_id":"b6000000-0000-0000-0000-000000000001","preco":5,"quantidade":1,"observacoes":"Sem gelo","adicionais":[]}]';
 begin
   if (select funcionarios_ativos from public.restaurantes where id=ra)<>10 then raise exception 'Proprietário ocupou uma vaga'; end if;
@@ -61,7 +61,7 @@ begin
     perform public.abrir_atendimento(mesa_b);
     raise exception 'Plano básico abriu comanda';
   exception when raise_exception then
-    if sqlerrm not like '%requer o plano%' then raise; end if;
+    if sqlerrm not like '%requer o plano%' and sqlerrm not like 'Somente o garçom%' then raise; end if;
   end;
   perform set_config('request.jwt.claim.sub','b1000000-0000-0000-0000-000000000003',true);
   atendimento:=public.abrir_atendimento(mesa_a);
@@ -116,7 +116,16 @@ begin
   if jsonb_array_length(public.qr_fila()->'pedidos')<>3 or jsonb_array_length(public.qr_fila()->'chamadas')<>1 then
     raise exception 'Fila do garçom incompleta';
   end if;
-  perform public.qr_atender(mesa_a);
+  chamada_em:=(public.qr_fila()->'chamadas'->0->>'criado_em')::timestamptz;
+  perform set_config('request.jwt.claim.sub','b1000000-0000-0000-0000-000000000001',true);
+  begin
+    perform public.qr_aceitar_chamada(mesa_a,chamada_em);
+    raise exception 'Proprietário aceitou chamado';
+  exception when raise_exception then
+    if sqlerrm<>'Somente o garçom pode aceitar chamados' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub','b1000000-0000-0000-0000-000000000003',true);
+  if public.qr_aceitar_chamada(mesa_a,chamada_em) is distinct from mesa_a then raise exception 'Chamado não foi registrado na mesa'; end if;
   if jsonb_array_length(public.qr_fila()->'chamadas')<>0 then raise exception 'Chamada atendida ainda visível'; end if;
   reset role;
   update public.produtos set disponivel=false where id='b6000000-0000-0000-0000-000000000001';
@@ -146,6 +155,7 @@ begin
   perform set_config('request.jwt.claim.sub','b1000000-0000-0000-0000-000000000001',true);
   perform public.operar_caixa(gen_random_uuid(),'ABRIR','{"valor":0}');
   perform public.receber_e_fechar_comanda(gen_random_uuid(),atendimento,15,'PIX',null);
+  perform set_config('request.jwt.claim.sub','b1000000-0000-0000-0000-000000000003',true);
   perform public.abrir_atendimento(mesa_a);
   if exists(select 1 from jsonb_array_elements(public.qr_fila()->'pedidos') q where q->>'id'=pedido_expirado::text)
     or not exists(select 1 from jsonb_array_elements(public.qr_status(token_a,cliente_b)) q where q->>'situacao'='EXPIRADA')
