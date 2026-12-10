@@ -361,14 +361,16 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
   const canAdd=!!activeService&&!activeService.encerrado_em&&!activeService.pagamento_solicitado_em&&(!waiterView||activeService.garcom_responsavel_id===id);
   const kitchenDisplay=production||kitchenMode;
   const ordersById=new Map(data.pedidos.map(order=>[order.id,order]));
+  const servicesById=new Map(data.atendimentos.map(row=>[row.id,row]));
   const staffById=new Map(data.usuarios.map(user=>[user.id,user.nome]));
   const items = data.pedido_itens.filter(i => {
-    if(perfil==='GARCOM'&&!data.pedidos.some(order=>order.id===i.pedido_id&&order.garcom_id===id))return false;
+    const order=ordersById.get(i.pedido_id);
+    if(perfil==='GARCOM'&&!order)return false;
+    if(perfil==='GARCOM'&&view==='Meus pedidos'&&order&&(servicesById.get(order.atendimento_id)?.garcom_responsavel_id??order.garcom_id)!==id)return false;
     if(view==='Meus pedidos')return !terminal(i.status);
     if (history) return terminal(i.status)&&(!historyMesa||data.atendimentos.some(a=>a.mesa_id===historyMesa&&a.id===data.pedidos.find(p=>p.id===i.pedido_id)?.atendimento_id));
     if (view === 'Mesas') return data.pedidos.find(p => p.id === i.pedido_id)?.atendimento_id === service;
     if (view === 'Balcão' || perfil === 'BALCAO') return i.status === 'PRONTO';
-    const order=ordersById.get(i.pedido_id);
     if(mesaFilter&&!data.atendimentos.some(a=>a.id===order?.atendimento_id&&a.mesa_id===mesaFilter))return false;
     if(employeeFilter&&order?.garcom_id!==employeeFilter)return false;
     if(period&&Date.parse(i.criado_em)<now-Number(period)*86400000)return false;
@@ -483,7 +485,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         const pendingItems=orderItems.filter(line=>!terminal(line.status));
         const orderTotal=orderItems.filter(line=>!['CANCELADO','RECUSADO'].includes(line.status)).reduce((sum,line)=>sum+amount(line),0);
         const firstForOrder=items.find(line=>line.pedido_id===item.pedido_id&&!terminal(line.status))?.id===item.id;
-        const canDeliver=waiter&&order?.garcom_id===id;
+        const canDeliver=waiter&&order&&(servicesById.get(order.atendimento_id)?.garcom_responsavel_id??order.garcom_id)===id;
         return <article key={item.id} className={'item-ticket order-ticket'+(late?' late':'')}>
           <small>{onOpenTable&&order?.atendimento_id?<button className='text-button ticket-table-link' onClick={()=>{const mesa=data.atendimentos.find(a=>a.id===order.atendimento_id)?.mesa_id;if(mesa)onOpenTable(mesa);}}>{tableName(order.atendimento_id)}</button>:tableName(order?.atendimento_id)}{!waiterView&&` · Pedido ${item.pedido_id.slice(0,8)} · ${sectorsById.get(item.setor_id)?.nome??'Setor'}`}{production&&' · '+noticeDate.format(new Date(item.criado_em))}</small>
           <strong>{item.quantidade} × {item.nome}</strong>{!waiterView&&staffById.has(order?.garcom_id??'')&&<span>{staffById.get(order?.garcom_id??'')}</span>}

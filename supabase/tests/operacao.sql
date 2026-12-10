@@ -136,7 +136,7 @@ begin
     perform public.movimentar_item(iid,'ENTREGUE');
     raise exception 'Teste permitiu que o gerente confirmasse a entrega de outro usuário';
   exception when raise_exception then
-    if sqlerrm<>'Somente quem lançou o pedido pode confirmar a entrega' then raise; end if;
+    if sqlerrm<>'Somente o responsável pela comanda pode confirmar a entrega' then raise; end if;
   end;
   begin
     perform public.movimentar_pedido(pid,'ENTREGUE');
@@ -145,6 +145,14 @@ begin
     if sqlerrm<>'Pedido indisponível' then raise; end if;
   end;
   perform set_config('request.jwt.claim.sub',garcom,true);
+  begin
+    perform public.movimentar_pedido(pid,'ENTREGUE');
+    raise exception 'Teste permitiu entrega pelo responsável anterior';
+  exception when raise_exception then
+    if sqlerrm<>'Pedido indisponível' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub',outro,true);
+  if not exists(select 1 from public.pedido_itens where id=iid) then raise exception 'Novo responsável não lê o pedido transferido'; end if;
   if not exists(select 1 from public.notificacoes where item_id=iid and tipo='PRONTO') then raise exception 'Notificação ausente'; end if;
   perform public.movimentar_pedido(pid,'ENTREGUE');
   if not exists(select 1 from public.entregas where item_id=iid and entregue_por=auth.uid() and retirado_em is null)
@@ -176,9 +184,18 @@ begin
   exception when raise_exception then
     if sqlerrm<>'O pagamento excede o saldo da comanda' then raise; end if;
   end;
-  perform public.receber_comanda_v1('a9100000-0000-0000-0000-000000000002',atendimento,10,'DINHEIRO',20);
-  perform public.receber_comanda_v1('a9100000-0000-0000-0000-000000000002',atendimento,10,'DINHEIRO',20);
-  perform public.encerrar_atendimento(atendimento);
+  begin
+    perform public.receber_e_fechar_comanda(gen_random_uuid(),atendimento,9,'DINHEIRO',20);
+    raise exception 'Teste encerrou a comanda sem quitar o saldo';
+  exception when raise_exception then
+    if sqlerrm<>'Registre o saldo pendente antes de encerrar a mesa' then raise; end if;
+  end;
+  if (select sum(valor) from public.pagamentos_comanda where atendimento_id=atendimento) is distinct from 10
+    then raise exception 'Tentativa de fechamento gravou pagamento parcial'; end if;
+  perform public.receber_e_fechar_comanda('a9100000-0000-0000-0000-000000000002',atendimento,10,'DINHEIRO',20);
+  perform public.receber_e_fechar_comanda('a9100000-0000-0000-0000-000000000002',atendimento,10,'DINHEIRO',20);
+  if not exists(select 1 from public.atendimentos where id=atendimento and encerrado_em is not null)
+    then raise exception 'Quitação não encerrou a comanda'; end if;
   perform set_config('request.jwt.claim.sub',gerente,true);
   select public.resumo_financeiro_restaurante(restaurante_id,current_date-1,current_date+1)
     into resumo from public.identidade();

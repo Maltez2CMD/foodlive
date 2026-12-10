@@ -70,7 +70,7 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,initi
   const [selected,setSelected]=useState(initialTable??'');
   const [historical,setHistorical]=useState<string>();
   const [details,setDetails]=useState<Details>();
-  const [tab,setTab]=useState<'Consumo'|'Pedidos'|'Histórico'|'Pagamento'>('Consumo');
+  const [tab,setTab]=useState<'Consumo'|'Pedidos'|'Histórico'|'Pagamento'>(initialTable&&canReceive?'Pagamento':'Consumo');
   const [search,setSearch]=useState('');
   const [closedTabs,setClosedTabs]=useState<ClosedTab[]>();
   const [historyError,setHistoryError]=useState('');
@@ -85,7 +85,8 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,initi
   const [sound,setSound]=useState(false);
   const [action,setAction]=useState('');
   const [staff,setStaff]=useState<{id:string;nome:string}[]>([]);
-  const [method,setMethod]=useState<keyof typeof cashMethods>('DINHEIRO');
+  const [method,setMethod]=useState<keyof typeof cashMethods|''>('');
+  const [partial,setPartial]=useState(false);
   const [paymentAmount,setPaymentAmount]=useState('');
   const [cashTendered,setCashTendered]=useState('');
   const [splitView,setSplitView]=useState(()=>matchMedia('(min-width: 72rem)').matches);
@@ -99,6 +100,7 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,initi
   const previous=useRef<Set<string>|undefined>(undefined);
   const paymentKey=useRef('');
   const paymentSignature=useRef('');
+  const inFlight=useRef(false);
   const selectedRef=useRef(selected);
   const request=useRef(0);
   selectedRef.current=selected;
@@ -147,6 +149,7 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,initi
   },[db,rid]);
   useEffect(()=>{
     setDetails(undefined);setDetailError('');setAction('');
+    setMethod('');setPartial(false);setCashTendered('');setPaymentAmount('');
     void refreshDetails();
   },[selected,historical,rid]);
   useEffect(()=>{if(selected&&!historical&&rows)void refreshDetails();},[rows]);
@@ -163,19 +166,22 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,initi
 
   function select(id:string){
     setMessage('');setHistorical(undefined);setAction('');
-    setTab(rows?.find(row=>row.id===id)?.pagamento_solicitado_em?'Pagamento':'Consumo');
+    setTab(canReceive&&rows?.find(row=>row.id===id)?.comanda?'Pagamento':'Consumo');
     setSelected(id);
   }
   function execute(task:()=>Promise<void>,success:string){
-    if(busy)return;
+    if(inFlight.current)return;
+    inFlight.current=true;
     setBusy(true);setDetailError('');setMessage('');
     void task().then(async()=>{setMessage(success);await refresh();await refreshDetails();})
-      .catch(error=>setDetailError(errorMessage(error))).finally(()=>setBusy(false));
+      .catch(error=>setDetailError(errorMessage(error))).finally(()=>{inFlight.current=false;setBusy(false);});
   }
   const current=details?.comanda;
   const values=details?.valores;
   const open=!!current&&!current.encerrado_em;
-  const balance=Math.max(0,Number(values?.total??0)-Number(values?.pago??0));
+  const balance=Math.max(0,Math.round(Number(values?.total??0)*100)-Math.round(Number(values?.pago??0)*100))/100;
+  const valueToReceive=partial?Number(paymentAmount):balance;
+  const closesAccount=Math.round(valueToReceive*100)===Math.round(balance*100);
   function operate(acao:string,dados:Record<string,unknown>={},success='Comanda atualizada.'){
     if(!current)return;
     execute(async()=>{
@@ -217,7 +223,7 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,initi
         {rooms.length>0&&<label>Ambiente<select value={room} onChange={e=>setRoom(e.target.value)}><option value="">Todos</option>{rooms.map(name=><option key={name}>{name}</option>)}</select></label>}
       </div>
       {visible.length===0&&<p className="admin-empty">{rows.length?'Nenhuma mesa com esses filtros.':'Nenhuma mesa cadastrada.'}</p>}
-      <div className="table-cards">{visible.map(row=><button className="ghost table-card" type="button" key={row.id} aria-pressed={selected===row.id} onClick={()=>select(row.id)}>
+      <div className="table-cards">{visible.map(row=><button className="ghost table-card" type="button" key={row.id} disabled={busy} aria-pressed={selected===row.id} onClick={()=>select(row.id)}>
         <div className="table-card-heading"><Icon name="tables"/><strong>{row.nome}</strong></div>
         <span className="table-state" data-state={kind(row)}>{tableStatus[kind(row)]}</span>
         <span className="table-secondary">{[row.ambiente,row.capacidade&&row.capacidade+' lugares'].filter(Boolean).join(' · ')}</span>
@@ -303,40 +309,55 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,initi
         </>}
         {current&&values&&tab==='Pagamento'&&<>
           <dl className="tab-totals"><div><dt>Total</dt><dd>{currency(values.total)}</dd></div><div><dt>Recebido</dt><dd>{currency(values.pago)}</dd></div><div><dt>Saldo pendente</dt><dd>{currency(balance)}</dd></div></dl>
-          {details.pagamentos.map(p=><article key={p.id}><div><strong>{cashMethods[p.forma]} · {currency(p.valor)}</strong><p>{localTime(p.criado_em)}{p.estornado_em?' · Estornado'+(p.motivo_estorno?' · '+p.motivo_estorno:''):''}</p></div>
-            {open&&canManage&&!p.estornado_em&&<button className="ghost" disabled={busy} onClick={()=>setAction('estorno:'+p.id)}>Estornar</button>}
-          </article>)}
+          {open&&values.pendentes>0&&<p role="status">Faltam {values.pendentes} item(ns). <button className="ghost" type="button" onClick={()=>setTab('Pedidos')}>Ver pedidos</button></p>}
+          {open&&canReceive&&balance>0&&values.pendentes===0&&!action&&<form className="sheet-form checkout-payment" onSubmit={event=>{
+            event.preventDefault();
+            if(inFlight.current||!method||valueToReceive<=0||valueToReceive>balance)return;
+            const cash=method==='DINHEIRO'&&cashTendered?Number(cashTendered):null;
+            const signature=JSON.stringify([current.id,valueToReceive,method,cash,closesAccount]);
+            if(paymentSignature.current!==signature){paymentSignature.current=signature;paymentKey.current=newOperationId();}
+            execute(async()=>{
+              await call(db,closesAccount?'receber_e_fechar_comanda':'receber_comanda_v1',{
+                p_id:paymentKey.current,p_comanda:current.id,p_valor:valueToReceive,p_forma:method,p_dinheiro_entregue:cash,
+              });
+              paymentSignature.current='';
+              setMethod('');setPartial(false);setPaymentAmount('');setCashTendered('');
+              if(closesAccount)setHistorical(current.id);
+            },closesAccount?'Pagamento registrado. Mesa liberada.':'Pagamento parcial registrado.');
+          }}>
+            <fieldset disabled={busy}>
+              <legend>Forma de pagamento</legend>
+              <div className="checkout-methods">{Object.entries(cashMethods).map(([value,label])=><label key={value}>
+                <input type="radio" name="forma" value={value} checked={method===value} onChange={()=>setMethod(value as keyof typeof cashMethods)} required/>
+                {label}
+              </label>)}</div>
+            </fieldset>
+            <label className="checkout-partial"><input type="checkbox" checked={partial} disabled={busy} onChange={event=>setPartial(event.target.checked)}/> Dividir pagamento</label>
+            {partial&&<label>Valor desta parte<input type="number" inputMode="decimal" min=".01" max={balance.toFixed(2)} step=".01" value={paymentAmount} disabled={busy} onChange={event=>setPaymentAmount(event.target.value)} required/></label>}
+            {method==='DINHEIRO'&&<label>Dinheiro entregue (opcional)<input type="number" inputMode="decimal" min={valueToReceive.toFixed(2)} max="9999999999.99" step=".01" value={cashTendered} disabled={busy} onChange={event=>setCashTendered(event.target.value)}/></label>}
+            {method==='DINHEIRO'&&cashTendered&&<p role="status">Troco <strong>{currency(Math.max(0,Math.round(Number(cashTendered)*100)-Math.round(valueToReceive*100))/100)}</strong></p>}
+            <button disabled={busy||!method}>{busy?'Registrando…':closesAccount?'Confirmar recebimento e fechar':'Registrar pagamento parcial'}</button>
+          </form>}
+          {open&&canReceive&&balance===0&&values.pendentes===0&&!action&&<button disabled={busy} onClick={()=>execute(async()=>{
+            await call(db,'encerrar_atendimento',{p_atendimento:current.id});setHistorical(current.id);
+          },'Comanda fechada. Mesa liberada.')}>Fechar comanda e liberar mesa</button>}
           {open&&<div className="operation-actions">
-            {!current.pagamento_solicitado_em?<button className="ghost" disabled={busy} onClick={()=>operate('SOLICITAR')}>Solicitar pagamento</button>:<button className="ghost" disabled={busy||Number(values.pago)>0} onClick={()=>operate('REABRIR')}>Reabrir para pedidos</button>}
+            {!current.pagamento_solicitado_em?!canReceive&&<button className="ghost" disabled={busy} onClick={()=>operate('SOLICITAR')}>Solicitar pagamento</button>:Number(values.pago)===0&&<button className="ghost" disabled={busy} onClick={()=>operate('REABRIR')}>Reabrir para pedidos</button>}
             {canManage&&Number(values.pago)===0&&<button className="ghost" disabled={busy} onClick={()=>setAction(action==='ajuste'?'':'ajuste')}>Desconto e serviço</button>}
-            {canReceive&&balance>0&&<button disabled={busy||values.pendentes>0} onClick={()=>{setMethod('DINHEIRO');setPaymentAmount(balance.toFixed(2));setCashTendered('');setAction('receber');}}>Registrar pagamento</button>}
-            {canReceive&&<button className="ghost" disabled={busy||balance>0||values.pendentes>0} onClick={()=>{if(window.confirm('Fechar esta comanda e liberar a mesa?'))execute(async()=>{await call(db,'encerrar_atendimento',{p_atendimento:current.id});setHistorical(current.id);},'Comanda fechada.');}}>Fechar comanda</button>}
-            {canReceive&&Number(values.pago)===0&&lineItems.every(item=>['CANCELADO','RECUSADO'].includes(item.status))&&<button className="ghost" disabled={busy} onClick={()=>setAction('cancelar-comanda')}>Cancelar comanda</button>}
+            {canReceive&&Number(values.pago)===0&&lineItems.every(item=>['CANCELADO','RECUSADO'].includes(item.status))&&<button className="ghost" disabled={busy} onClick={()=>setAction(action==='cancelar-comanda'?'':'cancelar-comanda')}>Cancelar comanda</button>}
           </div>}
+          {details.pagamentos.length>0&&<details><summary>Recebimentos registrados ({details.pagamentos.length})</summary>
+            <ul className="admin-records">{details.pagamentos.map(p=><li key={p.id}><div><strong>{cashMethods[p.forma]} · {currency(p.valor)}</strong><p>{localTime(p.criado_em)}{p.estornado_em?' · Estornado'+(p.motivo_estorno?' · '+p.motivo_estorno:''):''}</p></div>
+              {open&&(canManage||canReceive)&&!p.estornado_em&&<button className="ghost" disabled={busy} onClick={()=>setAction(action==='estorno:'+p.id?'':'estorno:'+p.id)}>Estornar</button>}
+            </li>)}</ul>
+          </details>}
           {action==='cancelar-comanda'&&<form className="sheet-form" onSubmit={e=>form(e,data=>execute(async()=>{
             await call(db,'operar_comanda',{p_comanda:current.id,p_acao:'CANCELAR_COMANDA',p_dados:{motivo:data.get('motivo')}});
             setHistorical(current.id);setAction('');
           },'Comanda cancelada.'))}><label>Motivo<input name="motivo" required minLength={2} maxLength={240}/></label><button disabled={busy}>Confirmar cancelamento</button></form>}
-          {open&&values.pendentes>0&&<p>Finalize os itens pendentes antes de receber ou fechar a conta.</p>}
           {action==='ajuste'&&<form className="sheet-form" onSubmit={e=>form(e,data=>operate('AJUSTAR',{desconto:Number(data.get('desconto')),servico:Number(data.get('servico'))}))}>
             <label>Desconto em reais<input name="desconto" type="number" min={0} max={values.subtotal} step=".01" defaultValue={current.desconto} required/></label>
             <label>Serviço em reais<input name="servico" type="number" min={0} max={values.subtotal} step=".01" defaultValue={current.servico} required/></label><button disabled={busy}>Salvar ajuste</button>
-          </form>}
-          {action==='receber'&&<form className="sheet-form" onSubmit={e=>form(e,data=>{
-            const valor=Number(data.get('valor')), forma=String(data.get('forma'));
-            const dinheiro=forma==='DINHEIRO'&&cashTendered?Number(cashTendered):null;
-            const signature=[current.id,valor,forma,dinheiro].join('/');
-            if(paymentSignature.current!==signature){paymentSignature.current=signature;paymentKey.current=newOperationId();}
-            execute(async()=>{
-              await call(db,'receber_comanda_v1',{p_id:paymentKey.current,p_comanda:current.id,p_valor:valor,p_forma:forma,p_dinheiro_entregue:dinheiro});
-              paymentSignature.current='';setAction('');
-            },'Pagamento registrado.');
-          })}>
-            <label>Forma de pagamento<select name="forma" value={method} onChange={e=>setMethod(e.target.value as typeof method)}>{Object.entries(cashMethods).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
-            <label>Valor a registrar<input name="valor" type="number" min=".01" max={balance.toFixed(2)} step=".01" value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)} required/></label>
-            {method==='DINHEIRO'&&<><label>Dinheiro entregue pelo cliente<input type="number" min={paymentAmount||'.01'} step=".01" value={cashTendered} onChange={e=>setCashTendered(e.target.value)}/></label>
-              {cashTendered&&<p>Troco {currency(Math.max(0,Number(cashTendered)-Number(paymentAmount)))}</p>}</>}
-            <p>Para dividir a conta ou usar mais de uma forma, registre uma parte do saldo por vez.</p><button disabled={busy}>Confirmar recebimento</button>
           </form>}
           {action.startsWith('estorno:')&&<form className="sheet-form" onSubmit={e=>form(e,data=>{
             execute(async()=>{await call(db,'estornar_pagamento',{p_id:action.slice(8),p_motivo:String(data.get('motivo'))});setAction('');},'Pagamento estornado.');

@@ -87,7 +87,7 @@ Gere o pacote de testes com `./scripts/package-windows.ps1`. Para distribuir, co
 - **Garçom:** escolhe a mesa, envia pedidos, acompanha seus próprios itens e confirma a entrega quando estiverem prontos.
 - **Administração do restaurante:** vê a fila geral, pode marcar itens ou pedidos como prontos e encerra mesas sem pendências.
 - **Cozinha e bar:** exibem os pedidos dos setores vinculados à conta em modo somente visualização. Use uma conta desse perfil no telão.
-- **Balcão:** pode registrar a retirada, quando o restaurante usa essa etapa. O garçom pode confirmar a entrega de um pedido pronto mesmo sem retirada registrada.
+- **Balcão:** acompanha os pedidos prontos. O responsável pela comanda confirma a entrega, inclusive quando assume uma mesa transferida durante o turno.
 
 Aplique a migração `202612070010_operacao_por_perfil.sql` para habilitar essas regras no Supabase antes de distribuir o frontend atualizado.
 
@@ -107,6 +107,6 @@ Produtos marcados como **Lançar direto na conta da mesa** entram na conta ao en
 
 As migrações `202612070013_perfil_caixa.sql` e `202612070014_comandas_e_caixa.sql` adicionam o perfil **CAIXA**, o detalhamento de comandas e os recebimentos. Publique novamente a Edge Function `funcionarios` para habilitar a criação desse perfil no Super-admin.
 
-Abra o caixa, conclua os itens do atendimento e registre todos os pagamentos antes de fechar a comanda. Pagamentos podem ser divididos em parcelas ou formas diferentes. O caixa registra manualmente os recebimentos confirmados pelo operador. As informações de vendas anteriores permanecem como consumo lançado e os pagamentos passam a ser registrados a partir da implantação.
+Abra o caixa e conclua os itens do atendimento. Na comanda, escolha a forma de pagamento e selecione **Confirmar recebimento e fechar**. A confirmação registra o saldo e libera a mesa na mesma operação. Se o cliente pagar em partes ou com formas diferentes, use **Dividir pagamento** para registrar cada parte. Em dinheiro, informe o valor entregue se precisar calcular o troco. O caixa registra os recebimentos confirmados pelo operador.
 
 Em **Gestão de mesas**, abra o painel lateral para consultar **Consumo**, **Pedidos**, **Histórico** e **Pagamento**. O garçom pode solicitar o fechamento da conta e o caixa ou a administração registra o recebimento. Contas de cozinha e bar mantêm visualização de produção. O administrador pode comandar os status no módulo Cozinha.

@@ -22,9 +22,9 @@ export function PlatformFinance({db,initial}:{db:SupabaseClient;initial:string})
   }
   async function reload(){const run=++generation.current;setLoading(true);setError('');try{
     const [charges,terms,payments,restaurants]=await Promise.all([
-      allInvoices(),
-      db.rpc('plataforma_contratos',{p_restaurante:selected||null}),
-      db.rpc('plataforma_recebimentos',{p_restaurante:selected||null,p_inicio:periodStart||null,p_fim:periodEnd||null}),
+      initial==='receipts'?{data:[],error:null}:allInvoices(),
+      initial==='monthly'?db.rpc('plataforma_contratos',{p_restaurante:selected||null}):{data:[],error:null},
+      initial==='receipts'?db.rpc('plataforma_recebimentos',{p_restaurante:selected||null,p_inicio:periodStart||null,p_fim:periodEnd||null}):{data:[],error:null},
       db.rpc('plataforma_restaurantes',{p_busca:'',p_status:'',p_limite:250,p_deslocamento:0}),
     ]);
     if(run!==generation.current)return;

@@ -313,6 +313,15 @@ button.table-card { display:grid;justify-items:start;gap:.44rem;min-height:112px
 .tab-totals div {display:flex;justify-content:space-between;gap:1rem;padding:.3rem 0;font-variant-numeric:tabular-nums}
 .tab-totals div:last-child {border-top:1px solid var(--line);font-weight:700}
 .tab-totals dd {margin:0}
+.checkout-payment {margin-block:1rem}
+.checkout-payment fieldset {min-width:0;border:0;padding:0;margin:0}
+.checkout-payment legend {margin-bottom:.5rem;font-weight:650}
+.checkout-methods {display:flex;flex-wrap:wrap;gap:.5rem}
+.checkout-methods label,.checkout-payment .checkout-partial {display:flex;align-items:center;gap:.45rem}
+.checkout-methods label {min-height:44px;padding:.4rem .7rem;border:1px solid var(--line);border-radius:.6rem;cursor:pointer}
+.checkout-methods label:has(input:checked) {border-color:currentColor;background:var(--surface-subtle)}
+.checkout-methods input,.checkout-partial input {width:auto;min-height:0;margin:0;flex:none}
+.checkout-payment > button {min-height:44px}
 .receipt {margin-top:1rem;border-top:1px solid var(--line)}
 .notification-center {display:grid;gap:1rem}
 .notification-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem 1rem}
