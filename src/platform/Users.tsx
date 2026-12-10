@@ -1,3 +1,4 @@
+import { focusForm } from '../formFocus';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { FunctionsHttpError } from '@supabase/supabase-js';
@@ -110,7 +111,7 @@ export function PlatformUsers({db,restaurants}:{db:SupabaseClient;restaurants:Re
     </table></div>)}
     <nav className="catalog-pages" aria-label="Paginação de usuários"><button className="ghost" disabled={offset===0||loading} onClick={()=>setOffset(Math.max(0,offset-pageSize))}>Anterior</button><span>Página {offset/pageSize+1}</span><button className="ghost" disabled={!!error||rows.length<pageSize||loading} onClick={()=>setOffset(offset+pageSize)}>Próxima</button></nav>
     {action&&<Drawer title={title} onClose={()=>{if(!busy)setAction(undefined);}}>
-      <form className="sheet-form" onSubmit={event=>void submit(event)}>
+      <form ref={focusForm} className="sheet-form" onSubmit={event=>void submit(event)}>
         {action.kind==='create'?<AccountFields db={db} restaurants={restaurants}/>:<>
           <p><strong>{action.user.nome}</strong> · {action.user.login} · {action.user.restaurante??'FoodLive'}</p>
           {action.kind==='delete'&&<>

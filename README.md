@@ -107,6 +107,6 @@ Produtos marcados como **Lançar direto na conta da mesa** entram na conta ao en
 
 As migrações `202612070013_perfil_caixa.sql` e `202612070014_comandas_e_caixa.sql` adicionam o perfil **CAIXA**, o detalhamento de comandas e os recebimentos. Publique novamente a Edge Function `funcionarios` para habilitar a criação desse perfil no Super-admin.
 
-Abra o caixa e conclua os itens do atendimento. Na comanda, escolha a forma de pagamento e selecione **Confirmar recebimento e fechar**. A confirmação registra o saldo e libera a mesa na mesma operação. Se o cliente pagar em partes ou com formas diferentes, use **Dividir pagamento** para registrar cada parte. Em dinheiro, informe o valor entregue se precisar calcular o troco. O caixa registra os recebimentos confirmados pelo operador.
+No perfil de proprietário, caixa ou balcão, abra um turno em **Recebimentos** e conclua os itens do atendimento. Na comanda, escolha a forma de pagamento e selecione **Confirmar recebimento e fechar**. A confirmação registra o saldo e libera a mesa na mesma operação. Se o cliente pagar em partes ou com formas diferentes, use **Dividir pagamento** para registrar cada parte. Em dinheiro, informe o valor entregue se precisar calcular o troco.
 
 Em **Gestão de mesas**, abra o painel lateral para consultar **Consumo**, **Pedidos**, **Histórico** e **Pagamento**. O garçom pode solicitar o fechamento da conta e o caixa ou a administração registra o recebimento. Contas de cozinha e bar mantêm visualização de produção. O administrador pode comandar os status no módulo Cozinha.

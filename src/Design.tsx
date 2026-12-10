@@ -55,7 +55,10 @@ export function AppShell({name,identity,logo,items,active,select,theme,toggle,pr
   const activeItem=items.find(item=>item.id===active);
   const groups=[...new Set(items.map(item=>item.group))];
   const match=items.filter(item=>item.label.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR')));
-  function openSearch(){setQuery('');if(!dialog.current?.open)dialog.current?.showModal();}
+  function openSearch(){
+    if(document.querySelector('dialog:modal'))return;
+    setQuery('');dialog.current?.showModal();
+  }
   useEffect(()=>{
     const keyboard=(event:KeyboardEvent)=>{
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){event.preventDefault();openSearch();}

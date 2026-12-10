@@ -1,3 +1,4 @@
+import { focusDetailsForm, focusForm } from './formFocus';
 import { SlidingTabs } from './Motion';
 ﻿import { Skeleton } from './Design';
 import React,{useEffect,useState} from 'react';
@@ -131,7 +132,7 @@ export default function Admin({db,rid,owner,initialTab,fixedTab=false,startCreat
       {!showCategoryEditor?<button type="button" className="ghost" disabled={busy||loading}
         onClick={()=>setShowCategoryEditor(true)}>Criar categoria</button>:
         <div className="inline-category-editor">
-          <label>Nome da categoria<input autoFocus value={categoryDraft} maxLength={100}
+          <label>Nome da categoria<input ref={focusForm} value={categoryDraft} maxLength={100}
             onChange={e=>setCategoryDraft(e.target.value)}
             onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void createProductCategory();}}}/></label>
           <div className="operation-actions">
@@ -161,7 +162,7 @@ export default function Admin({db,rid,owner,initialTab,fixedTab=false,startCreat
     <h3>{tab==='config'?'Dados do estabelecimento':titles[tab]}</h3>
     {tab!=='config'&&canManage&&<button aria-expanded={creating} onClick={()=>{setEditing(null);resetCategory();setCreating(!creating);}}>{creating?'Fechar cadastro':'Novo cadastro'}</button>}
   </div>
-  {tab==='mesas'&&<details className="batch-tables"><summary>Cadastrar mesas em sequência</summary>
+  {tab==='mesas'&&<details className="batch-tables" onToggle={focusDetailsForm}><summary>Cadastrar mesas em sequência</summary>
     <form className="sheet-form" onSubmit={event=>{
       event.preventDefault();if(busy)return;
       const input=new FormData(event.currentTarget);
@@ -195,7 +196,7 @@ export default function Admin({db,rid,owner,initialTab,fixedTab=false,startCreat
     <div><strong>{r.nome}</strong><p>{r.preco!==undefined?new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(r.preco)):null}{r.perfil?String(r.perfil)+' · '+text(r.login):null}</p></div>
     <span className={'admin-status'+(r.ativo===false||r.disponivel===false?'':' is-active')}>{r.disponivel===false?'Indisponível':r.ativo===false?'Inativo':'Ativo'}</span>
     {canManage&&<button className="ghost" aria-label={'Editar '+r.nome} aria-pressed={editing?.id===r.id} onClick={()=>{setCreating(false);setEditing(r);resetCategory(text(r.categoria_id));}}>Editar</button>}
-  </li>)}</ul>}{lastPage>0&&<nav className="catalog-pages" aria-label="Paginação do cadastro"><button className="ghost" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>Anterior</button><span>Página {currentPage+1} de {lastPage+1}</span><button className="ghost" disabled={currentPage===lastPage} onClick={()=>setPage(currentPage+1)}>Próxima</button></nav>}{showForm&&canManage&&<div className="admin-editor">{tab!=="config"&&<h3>{editing?"Editar "+editing.nome:"Novo cadastro"}</h3>}<form key={`${tab}-${editing?.id??'new'}`} onSubmit={save}>{tab==='config'?settings&&<>{field(name,settings)}{field({key:'tipo',label:'Tipo',options:['Restaurante','Bar','Lanchonete','Pizzaria','Outro'].map(x=>({value:x,label:x})),required:true},settings)}{field({key:'whatsapp',label:'WhatsApp'},settings)}{field({key:'limite_atraso',label:'Limite de atraso (minutos)',type:'number',min:1,max:1440,required:true},settings)}</>:<>{(fields[tab]??[]).map(f=>field(f,editing))}{tab==='produtos'&&<label>Foto (opcional)<input name="foto" type="file" accept="image/jpeg,image/png,image/webp"/></label>}</>}<div className="links"><button disabled={busy||savingCategory||(tab==='config'&&!settings)||(tab==='produtos'&&!categoryId)}>{busy?'Salvando…':editing||tab==='config'?'Salvar alterações':'Cadastrar'}</button>{editing&&<button type="button" className="ghost" onClick={()=>{setEditing(null);setCreating(false);}}>Cancelar edição</button>}</div></form></div>}</section></div></div></div>;
+  </li>)}</ul>}{lastPage>0&&<nav className="catalog-pages" aria-label="Paginação do cadastro"><button className="ghost" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>Anterior</button><span>Página {currentPage+1} de {lastPage+1}</span><button className="ghost" disabled={currentPage===lastPage} onClick={()=>setPage(currentPage+1)}>Próxima</button></nav>}{showForm&&canManage&&<div className="admin-editor">{tab!=="config"&&<h3>{editing?"Editar "+editing.nome:"Novo cadastro"}</h3>}<form ref={tab!=='config'?focusForm:undefined} key={`${tab}-${editing?.id??'new'}`} onSubmit={save}>{tab==='config'?settings&&<>{field(name,settings)}{field({key:'tipo',label:'Tipo',options:['Restaurante','Bar','Lanchonete','Pizzaria','Outro'].map(x=>({value:x,label:x})),required:true},settings)}{field({key:'whatsapp',label:'WhatsApp'},settings)}{field({key:'limite_atraso',label:'Limite de atraso (minutos)',type:'number',min:1,max:1440,required:true},settings)}</>:<>{(fields[tab]??[]).map(f=>field(f,editing))}{tab==='produtos'&&<label>Foto (opcional)<input name="foto" type="file" accept="image/jpeg,image/png,image/webp"/></label>}</>}<div className="links"><button disabled={busy||savingCategory||(tab==='config'&&!settings)||(tab==='produtos'&&!categoryId)}>{busy?'Salvando…':editing||tab==='config'?'Salvar alterações':'Cadastrar'}</button>{editing&&<button type="button" className="ghost" onClick={()=>{setEditing(null);setCreating(false);}}>Cancelar edição</button>}</div></form></div>}</section></div></div></div>;
 }
 
 

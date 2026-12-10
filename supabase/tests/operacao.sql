@@ -6,7 +6,8 @@ insert into auth.users(id,email) values
  ('a1000000-0000-0000-0000-000000000004','bar@fluxo-teste.interno'),
  ('a1000000-0000-0000-0000-000000000005','garcom@outra-fluxo-teste.interno'),
  ('a1000000-0000-0000-0000-000000000006','gerente@fluxo-teste.interno'),
- ('a1000000-0000-0000-0000-000000000007','outro-garcom@fluxo-teste.interno');
+ ('a1000000-0000-0000-0000-000000000007','outro-garcom@fluxo-teste.interno'),
+ ('a1000000-0000-0000-0000-000000000008','proprietario@fluxo-teste.interno');
 insert into public.restaurantes(id,nome,slug) values
  ('a2000000-0000-0000-0000-000000000001','Fluxo de teste','fluxo-teste-operacao'),
  ('a2000000-0000-0000-0000-000000000002','Outro restaurante','fluxo-teste-outra');
@@ -17,7 +18,8 @@ insert into public.usuarios(id,restaurante_id,nome,login,perfil) values
  ('a1000000-0000-0000-0000-000000000004','a2000000-0000-0000-0000-000000000001','Bar','bar','BAR'),
  ('a1000000-0000-0000-0000-000000000005','a2000000-0000-0000-0000-000000000002','Garçom','garcom','GARCOM'),
  ('a1000000-0000-0000-0000-000000000006','a2000000-0000-0000-0000-000000000001','Gerente','gerente','GERENTE'),
- ('a1000000-0000-0000-0000-000000000007','a2000000-0000-0000-0000-000000000001','Outro garçom','outro','GARCOM');
+ ('a1000000-0000-0000-0000-000000000007','a2000000-0000-0000-0000-000000000001','Outro garçom','outro','GARCOM'),
+ ('a1000000-0000-0000-0000-000000000008','a2000000-0000-0000-0000-000000000001','Proprietário','proprietario','PROPRIETARIO');
 insert into public.setores(id,restaurante_id,nome) values
  ('a3000000-0000-0000-0000-000000000001','a2000000-0000-0000-0000-000000000001','Cozinha'),
  ('a3000000-0000-0000-0000-000000000002','a2000000-0000-0000-0000-000000000001','Bar');
@@ -44,6 +46,7 @@ declare
   bebida uuid:='a8000000-0000-0000-0000-000000000002';
   caixa text:='a1000000-0000-0000-0000-000000000003';
   outro text:='a1000000-0000-0000-0000-000000000007';
+  proprietario text:='a1000000-0000-0000-0000-000000000008';
   via uuid:=gen_random_uuid();
   resumo jsonb;
 begin
@@ -64,7 +67,7 @@ begin
     perform public.encerrar_atendimento(atendimento);
     raise exception 'Teste encerrou mesa com pendências';
   exception when raise_exception then
-    if sqlerrm<>'Somente o caixa ou o balcão pode encerrar a mesa' then raise; end if;
+    if sqlerrm<>'Somente o caixa, o balcão ou o proprietário pode encerrar a mesa' then raise; end if;
   end;
   perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000004',true);
   if exists(select 1 from public.pedido_itens where id=iid) then raise exception 'Bar enxerga item da Cozinha'; end if;
@@ -173,7 +176,9 @@ begin
   exception when raise_exception then
     if sqlerrm<>'Registre o saldo pendente antes de encerrar a mesa' then raise; end if;
   end;
+  perform set_config('request.jwt.claim.sub',proprietario,true);
   perform public.operar_caixa('a9000000-0000-0000-0000-000000000001','ABRIR','{"valor":20}');
+  perform set_config('request.jwt.claim.sub',caixa,true);
   perform public.receber_comanda('a9100000-0000-0000-0000-000000000001',atendimento,10,'PIX');
   perform public.receber_comanda('a9100000-0000-0000-0000-000000000001',atendimento,10,'PIX');
   if (select sum(valor) from public.pagamentos_comanda where atendimento_id=atendimento) is distinct from 10
@@ -192,6 +197,7 @@ begin
   end;
   if (select sum(valor) from public.pagamentos_comanda where atendimento_id=atendimento) is distinct from 10
     then raise exception 'Tentativa de fechamento gravou pagamento parcial'; end if;
+  perform set_config('request.jwt.claim.sub',proprietario,true);
   perform public.receber_e_fechar_comanda('a9100000-0000-0000-0000-000000000002',atendimento,10,'DINHEIRO',20);
   perform public.receber_e_fechar_comanda('a9100000-0000-0000-0000-000000000002',atendimento,10,'DINHEIRO',20);
   if not exists(select 1 from public.atendimentos where id=atendimento and encerrado_em is not null)
@@ -202,7 +208,7 @@ begin
   if (resumo->>'ticket_medio')::numeric is distinct from 20 or jsonb_array_length(resumo->'formas') is distinct from 2 then
     raise exception 'Relatório de ticket e formas de pagamento incorreto';
   end if;
-  perform set_config('request.jwt.claim.sub',caixa,true);
+  perform set_config('request.jwt.claim.sub',proprietario,true);
   if public.registrar_impressao(via,atendimento) then raise exception 'Primeira impressão marcada como segunda via'; end if;
   perform public.registrar_impressao(via,atendimento,true);
   if public.registrar_impressao(gen_random_uuid(),atendimento) then raise exception 'Falha local contou como via impressa'; end if;

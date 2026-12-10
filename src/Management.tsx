@@ -1,4 +1,5 @@
-﻿import { RestaurantExtras } from './platform/RestaurantExtras';
+import { focusDetailsForm, focusForm } from './formFocus';
+import { RestaurantExtras } from './platform/RestaurantExtras';
 import { AccessManagement } from './AccessManagement';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -166,7 +167,7 @@ export function Platform({db,restaurants,reload,onNavigate=()=>{}}: Props&{resta
       </tr>)}</tbody></table></div><div className="catalog-pages"><button disabled={!listPage} onClick={()=>setListPage(n=>n-1)}>Anterior</button><button disabled={platformRows.length<=20} onClick={()=>setListPage(n=>n+1)}>Próxima</button></div>
     </section>}
     {page==='create'&&<section className="admin-detail compact-form">
-      <form onSubmit={e=>form(e,async f=>{
+      <form ref={focusForm} onSubmit={e=>form(e,async f=>{
         const slug=String(f.get('slug')??'').trim();
         if(slug.length<3||slug==='plataforma')throw new Error('Escolha um endereço válido para a equipe.');
         const id=await rpc('criar_restaurante',{p_nome:f.get('nome'),p_slug:slug});
@@ -195,7 +196,7 @@ export function Platform({db,restaurants,reload,onNavigate=()=>{}}: Props&{resta
             <button disabled={busy}>Salvar proprietário</button>
           </form>)}
           {metricsReady&&owners.length===0&&!restaurant.ativo&&<p>Ative o restaurante para vincular um proprietário.</p>}
-          {metricsReady&&restaurant.ativo&&<details><summary>{owners.length?'Substituir proprietário':'Vincular proprietário'}</summary><form onSubmit={e=>form(e,async f=>{
+          {metricsReady&&restaurant.ativo&&<details onToggle={focusDetailsForm}><summary>{owners.length?'Substituir proprietário':'Vincular proprietário'}</summary><form onSubmit={e=>form(e,async f=>{
             if(owners.length&&!window.confirm('Substituir o proprietário e desativar o acesso anterior?'))throw new Error('Substituição cancelada.');
             const {data,error}=await db.functions.invoke('admin',{body:{acao:owners.length?'substituir':'criar',anterior:owners[0]?.id,motivo:f.get('motivo'),restaurante_id:restaurant.id,nome:f.get('nome'),email:f.get('email'),senha:f.get('senha')}});
             if(error instanceof FunctionsHttpError){

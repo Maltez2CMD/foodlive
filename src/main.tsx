@@ -200,6 +200,7 @@ function App() {
   const superAdmin=i?.perfil==='SUPER_ADMIN';
   const allowed=!!i&&!wrongRoute&&mode!=='reset'&&mode!=='terms'&&mode!=='privacy';
   const cash=i?.perfil==='CAIXA'||i?.perfil==='BALCAO';
+  const canReceive=cash||owner;
   const cashWorkspace=['cash','orders','history','new-order'].includes(workspace)?workspace:'tables';
   const active=superAdmin?workspace:cash?(cashWorkspace==='new-order'?'tables':cashWorkspace):workspace==='new-order'?'tables':workspace==='table-setup'||workspace==='sectors'?'setup':['categories','extras'].includes(workspace)?'products':workspace;
   const destinations:Destination[]=superAdmin?[
@@ -227,6 +228,10 @@ function App() {
       {id:'tables',label:'Comandas',icon:'tables',group:'Caixa'},
       {id:'cash',label:'Recebimentos',icon:'chart',group:'Caixa'},
       {id:'history',label:'Histórico',icon:'orders',group:'Caixa'},
+    ] as Destination[]:[]),
+    ...(owner?[
+      {id:'cash',label:'Recebimentos',icon:'chart',group:'Caixa'},
+      {id:'history',label:'Histórico de comandas',icon:'orders',group:'Caixa'},
     ] as Destination[]:[]),
     ...(owner?[{id:'setup',label:'Configurações',icon:'settings' as const,group:'Restaurante'}]:[]),
   ];
@@ -345,11 +350,11 @@ function App() {
             {workspace==='sales'&&manager&&<DailySales key={restaurant.id} db={db} rid={restaurant.id} timezone={restaurant.fuso??'America/Sao_Paulo'}/>}
             {workspace==='staff'&&canManageTeam&&<AccessManagement key={restaurant.id} db={db} restaurant={restaurant} owners={[]} onChange={reload}
               actorRole={i.perfil as 'PROPRIETARIO'|'GERENTE'} canManageTeam={canManageTeam}/>}
-            {cash&&cashWorkspace==='cash'&&<CashDesk db={db} rid={restaurant.id} onTables={id=>{setSelectedTable(id??'');navigate('tables');}}/>}
-            {((cash&&['tables','history'].includes(cashWorkspace))||manager&&(workspace==='tables'||workspace==='cash'))&&<>
+            {canReceive&&workspace==='cash'&&<CashDesk db={db} rid={restaurant.id} onTables={id=>{setSelectedTable(id??'');navigate('tables');}}/>}
+            {((cash&&cashWorkspace==='tables')||manager&&workspace==='tables'||canReceive&&workspace==='history'||manager&&!owner&&workspace==='cash')&&<>
               {manager&&<nav className="task-nav" aria-label="Acompanhamento de comandas"><button className="ghost" onClick={()=>navigate('orders')}>Pedidos</button><button className="ghost" onClick={()=>navigate('kitchen')}>Produção</button></nav>}
               {cash&&cashWorkspace==='tables'&&<nav className="task-nav" aria-label="Acompanhamento de comandas"><button className="ghost" onClick={()=>navigate('orders')}>Pedidos prontos</button></nav>}
-              <Tables key={workspace} db={db} rid={restaurant.id} restaurantName={restaurant.nome} canManage={manager} canReceive={cash} historyOnly={cash&&cashWorkspace==='history'} initialTable={workspace==='history'?undefined:selectedTable} onOrder={id=>{setSelectedTable(id);navigate('new-order');}}/>
+              <Tables key={workspace} db={db} rid={restaurant.id} restaurantName={restaurant.nome} canManage={manager} canReceive={canReceive} historyOnly={workspace==='history'} initialTable={workspace==='history'?undefined:selectedTable} onCash={()=>navigate('cash')} onOrder={id=>{setSelectedTable(id);navigate('new-order');}}/>
             </>}
             {workspace==='setup'&&owner&&<>
               <SlidingTabs className="task-nav settings-nav" label="Configurações do restaurante">

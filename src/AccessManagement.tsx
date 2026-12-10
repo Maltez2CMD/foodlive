@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from 'react';
+import { focusForm } from './formFocus';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -127,7 +128,7 @@ export function AccessManagement({db,restaurant,owners,onChange,actorRole='SUPER
     {actorRole==='SUPER_ADMIN'&&owners.map(owner=><button key={owner.id} type="button" className="ghost" disabled={busy} onClick={()=>setReset(owner)}>
       Redefinir senha de {owner.nome}
     </button>)}
-    {mode!=='list'&&<form key={editing?.id??'new'} className="private-access-form" onSubmit={save}>
+    {mode!=='list'&&<form ref={focusForm} key={editing?.id??'new'} className="private-access-form" onSubmit={save}>
       <h4>{editing?'Editar acesso':'Criar acesso da equipe'}</h4>
       <label>Nome<input name="nome" defaultValue={editing?.nome} minLength={2} maxLength={100} required/></label>
       {!editing&&<><label>Usuário<input name="login" pattern="[a-z0-9][a-z0-9._\-]{1,39}" maxLength={40} autoComplete="off" required/><small>Use letras minúsculas, números, ponto, hífen ou sublinhado; de 2 a 40 caracteres.</small></label>
@@ -149,7 +150,7 @@ export function AccessManagement({db,restaurant,owners,onChange,actorRole='SUPER
         <button type="button" className="ghost" disabled={busy} onClick={()=>{setMode('list');setEditing(undefined);}}>Cancelar</button>
       </div>
     </form>}
-    {reset&&<form key={reset.id} className="private-access-form" onSubmit={event=>{
+    {reset&&<form ref={focusForm} key={reset.id} className="private-access-form" onSubmit={event=>{
       event.preventDefault();
       const input=new FormData(event.currentTarget);
       run(async()=>{await invoke({funcionario_id:reset.id,senha:input.get('senha')});setReset(undefined);},'Senha redefinida.');

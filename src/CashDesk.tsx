@@ -1,3 +1,4 @@
+import { focusForm } from './formFocus';
 import { TextState } from './Motion';
 ﻿import { useEffect,useRef,useState } from 'react';
 import type { FormEvent } from 'react';
@@ -138,10 +139,10 @@ export function CashDesk({db,rid,onTables}:{db:SupabaseClient;rid:string;onTable
       </details></section>}
     </div>}
     {action&&<BottomSheet title={actionTitles[action]} onClose={()=>{if(!busy)setAction(undefined);}}>
-      <form className="sheet-form" key={action} onSubmit={submit}>
+      <form ref={focusForm} className="sheet-form" key={action} onSubmit={submit}>
         {error&&<p role="alert" className="notice">{error}</p>}
         <label>{action==='FECHAR'?'Dinheiro contado no caixa':action==='ABRIR'?'Fundo de abertura em reais':'Valor em reais'}
-          <input name="valor" type="number" inputMode="decimal" autoFocus min={action==='ABRIR'||action==='FECHAR'?0:.01} step=".01" defaultValue={action==='ABRIR'?0:action==='FECHAR'?Math.max(expected,0).toFixed(2):undefined} required/>
+          <input name="valor" type="number" inputMode="decimal" min={action==='ABRIR'||action==='FECHAR'?0:.01} step=".01" defaultValue={action==='ABRIR'?0:action==='FECHAR'?Math.max(expected,0).toFixed(2):undefined} required/>
         </label>
         {(action==='SANGRIA'||action==='SUPRIMENTO')&&<label>Motivo<input name="motivo" minLength={2} maxLength={240} required/></label>}
         <div className="operation-actions"><button disabled={busy}><TextState text={busy?'Registrando…':actionTitles[action]}/></button><button type="button" className="ghost" disabled={busy} onClick={()=>setAction(undefined)}>Cancelar</button></div>

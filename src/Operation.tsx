@@ -1,4 +1,5 @@
 import { SlidingTabs, TextState } from './Motion';
+import { focusForm } from './formFocus';
 ﻿import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Icon, Skeleton } from './Design';
@@ -97,9 +98,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
   const [restored, setRestored] = useState(false);
   const [product, setProduct] = useState<Product>();
   const [editingLine, setEditingLine] = useState<Line>();
-  const editorHeading = useRef<HTMLHeadingElement>(null);
   const cartHeading = useRef<HTMLHeadingElement>(null);
-  useEffect(()=>{if(product)editorHeading.current?.focus();},[product,editingLine]);
   const [reviewing,setReviewing]=useState('');
   const [filter, setFilter] = useState('');
   const [category, setCategory] = useState('');
@@ -577,7 +576,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
           </select>}
         </div>
         {waiterView&&<SlidingTabs as="div" className="waiter-menu-tabs" label="Tipo de produto">{menuKinds.map(kind=><button type="button" key={kind.id} className="ghost" aria-pressed={menuKind===kind.id} onClick={()=>setMenuKind(kind.id)}>{kind.label}</button>)}</SlidingTabs>}
-        {product&&<form key={editingLine?.id??product.id} className="operation-editor" onSubmit={e=>{
+        {product&&<form ref={focusForm} key={editingLine?.id??product.id} className="operation-editor" onSubmit={e=>{
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           const groups = data.grupos_adicionais.filter(g=>g.produto_id===product.id&&g.ativo);
@@ -593,7 +592,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
           closeEditor();
           setMessage('');
         }}>
-          <h3 ref={editorHeading} tabIndex={-1}>{product.nome}</h3>{product.descricao&&<p>{product.descricao}</p>}
+          <h3>{product.nome}</h3>{product.descricao&&<p>{product.descricao}</p>}
           {data.grupos_adicionais.filter(g=>g.produto_id===product.id&&g.ativo).map(g=><fieldset key={g.id}><legend>{g.nome} · {g.obrigatorio?'Obrigatório':'Opcional'} · {g.minimo} a {g.maximo}</legend>
             {data.opcoes_adicionais.filter(o=>o.grupo_id===g.id&&o.disponivel).map(o=><label key={o.id}><input type="checkbox" name="opcao" value={o.id} defaultChecked={editingLine?.adicionais.some(a=>a.id===o.id)}/>{o.nome} · {money.format(o.preco)}</label>)}</fieldset>)}
           <label>Quantidade<input name="quantidade" type="number" min="1" max="99" defaultValue={editingLine?.quantidade??1} required/></label>

@@ -2,7 +2,7 @@ import './role-guide.css';
 
 const tips: Record<string, string[]> = {
   SUPER_ADMIN: ['Abra Restaurantes para cadastrar um estabelecimento e vincular seu proprietário.', 'Use os módulos de plataforma para acompanhar acessos, cobranças e suporte.'],
-  PROPRIETARIO: ['Cadastre produtos no Cardápio e organize setores e mesas em Configurações.', 'Use Funcionários para criar os acessos da equipe e Vendas para acompanhar os resultados.'],
+  PROPRIETARIO: ['Cadastre produtos no Cardápio e organize setores e mesas em Configurações.', 'Abra o caixa em Recebimentos para registrar pagamentos e fechar contas pelo menu Comandas.'],
   GERENTE: ['Abra Comandas para acompanhar pedidos e contas aguardando pagamento.', 'Use Produção para acompanhar o preparo.'],
   GARCOM: ['Toque numa mesa aberta e use + ao lado do produto para lançar rapidamente.', 'Abra o carrinho flutuante para revisar e enviar. Toque no sino para conferir os avisos de pedidos.'],
   COZINHA: ['Confira a mesa, quantidade, adicionais e observações.', 'Toque em Iniciar preparo e depois em Marcar pronto.'],
