@@ -182,7 +182,7 @@ function App() {
   const superAdmin=i?.perfil==='SUPER_ADMIN';
   const allowed=!!i&&!wrongRoute&&mode!=='reset'&&mode!=='terms'&&mode!=='privacy';
   const cash=i?.perfil==='CAIXA';
-  const cashWorkspace=workspace==='tables'?'tables':'cash';
+  const cashWorkspace=workspace==='cash'?'cash':'tables';
   const active=superAdmin?workspace:cash?cashWorkspace:workspace==='new-order'||workspace==='table-setup'?'tables':workspace;
   const destinations:Destination[]=superAdmin?[
     {id:'platform-overview',label:'Visão geral',icon:'dashboard',group:'Plataforma'},

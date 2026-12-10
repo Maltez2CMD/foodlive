@@ -25,7 +25,7 @@ export function newOperationId(){
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
 }
 
-type Table={id:string;nome:string;ativo:boolean;capacidade:number|null;ambiente:string|null;comanda:string|null;aberto_em:string|null;pagamento_solicitado_em:string|null;total:number|null;pago:number|null;pedidos_ativos:number;atendente:string|null};
+type Table={id:string;nome:string;ativo:boolean;capacidade:number|null;ambiente:string|null;comanda:string|null;aberto_em:string|null;pagamento_solicitado_em:string|null;total:number|null;pago:number|null;pedidos_ativos:number;atendente:string|null;responsavel_definido?:boolean};
 type Item={id:string;nome:string;quantidade:number;preco:number;status:string;setor:string;direto_na_conta:boolean;observacoes:string|null;preparo_segundos?:number;adicionais:{nome:string;preco:number}[]};
 type Pedido={id:string;criado_em:string;atendente:string;itens:Item[]};
 type Payment={id:string;valor:number;forma:keyof typeof cashMethods;criado_em:string;estornado_em:string|null;motivo_estorno?:string};
@@ -80,6 +80,14 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
   const [now,setNow]=useState(Date.now());
   const [sound,setSound]=useState(false);
   const [action,setAction]=useState('');
+  const [staff,setStaff]=useState<{id:string;nome:string}[]>([]);
+  const [splitView,setSplitView]=useState(()=>matchMedia('(min-width: 72rem)').matches);
+  useEffect(()=>{
+    const media=matchMedia('(min-width: 72rem)');
+    const update=()=>setSplitView(media.matches);
+    media.addEventListener('change',update);
+    return ()=>media.removeEventListener('change',update);
+  },[]);
   const audio=useRef<AudioContext|null>(null);
   const previous=useRef<Set<string>|undefined>(undefined);
   const paymentKey=useRef('');
@@ -137,7 +145,9 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
   useEffect(()=>{if(selected&&!historical&&rows)void refreshDetails();},[rows]);
 
   function select(id:string){
-    setMessage('');setHistorical(undefined);setTab('Consumo');setSelected(id);
+    setMessage('');setHistorical(undefined);setAction('');
+    setTab(rows?.find(row=>row.id===id)?.pagamento_solicitado_em?'Pagamento':'Consumo');
+    setSelected(id);
   }
   function execute(task:()=>Promise<void>,success:string){
     if(busy)return;
@@ -160,13 +170,13 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
   function form(event:FormEvent<HTMLFormElement>,submit:(fields:FormData)=>void){
     event.preventDefault();submit(new FormData(event.currentTarget));
   }
-  const visible=(rows??[]).filter(row=>row.nome.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR'))&&
-    (!status||kind(row)===status)&&(!room||row.ambiente===room));
+  const visible=(rows??[]).filter(row=>[row.nome,row.comanda,row.atendente].join(' ').toLocaleLowerCase('pt-BR').includes(search.trim().replace(/^#/,'').toLocaleLowerCase('pt-BR'))&&
+    (!status||kind(row)===status)&&(!room||row.ambiente===room)).sort((a,b)=>Number(kind(b)==='payment')-Number(kind(a)==='payment'));
   const rooms=[...new Set((rows??[]).map(row=>row.ambiente).filter(Boolean))] as string[];
   const lineItems=details?.pedidos.flatMap(order=>order.itens)??[];
 
-  return <div className="tables-module">
-    <div className="page-title"><div><h1>Gestão de mesas</h1><p>Abra uma mesa para consultar consumo, pedidos e pagamentos.</p></div>
+  const tableList=<>
+    <div className="page-title"><div><h1>Mesas e comandas</h1></div>
       <div className="operation-actions">
         <span className="connection-badge" data-online={connection} role="status">{!navigator.onLine?'Sem internet':connection?'Tempo real conectado':'Atualização periódica'}</span>
         {!sound&&<button className="ghost" onClick={()=>{audio.current??=new AudioContext();void audio.current.resume().then(()=>setSound(true)).catch(e=>setError(errorMessage(e)));}}>Ativar som</button>}
@@ -175,29 +185,32 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
     </div>
     {error&&<p className="notice" role="alert">{error} <button className="ghost" onClick={()=>void refresh().catch(e=>setError(errorMessage(e)))}>Tentar novamente</button></p>}
     {!rows&&!error?<Skeleton label="Carregando mesas…"/>:rows&&<>
-      <dl className="kpi-grid table-kpis">{[ ['Total',rows.length],['Disponíveis',rows.filter(row=>kind(row)==='free').length],['Ocupadas',rows.filter(row=>row.comanda).length],['Aguardando pagamento',rows.filter(row=>kind(row)==='payment').length] ].map(([label,count])=><div className="kpi" key={label}><dt>{label}</dt><dd>{count}</dd></div>)}</dl>
+      <div className="task-nav checkout-filters" role="group" aria-label="Filtrar por situação">
+        {[['','Todas'],['payment','Aguardando pagamento'],['occupied','Em atendimento'],['free','Livres']].map(([value,label])=>
+          <button type="button" key={value} className="ghost" aria-pressed={status===value} onClick={()=>setStatus(value)}>{label} <span>{value?rows.filter(row=>kind(row)===value).length:rows.length}</span></button>)}
+      </div>
       <div className="orders-toolbar table-filters">
-        <label>Buscar mesa<input type="search" placeholder="Nome ou número" value={search} onChange={e=>setSearch(e.target.value)}/></label>
-        <label>Status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">Todos</option>{Object.entries(tableStatus).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+        <label>Buscar comanda<input type="search" placeholder="Mesa, comanda ou atendente" value={search} onChange={e=>setSearch(e.target.value)}/></label>
         {rooms.length>0&&<label>Ambiente<select value={room} onChange={e=>setRoom(e.target.value)}><option value="">Todos</option>{rooms.map(name=><option key={name}>{name}</option>)}</select></label>}
       </div>
       {visible.length===0&&<p className="admin-empty">{rows.length?'Nenhuma mesa com esses filtros.':'Nenhuma mesa cadastrada.'}</p>}
-      <div className="table-cards">{visible.map(row=><button className="ghost table-card" type="button" key={row.id} onClick={()=>select(row.id)}>
+      <div className="table-cards">{visible.map(row=><button className="ghost table-card" type="button" key={row.id} aria-pressed={selected===row.id} onClick={()=>select(row.id)}>
         <div className="table-card-heading"><Icon name="tables"/><strong>{row.nome}</strong></div>
         <span className="table-state" data-state={kind(row)}>{tableStatus[kind(row)]}</span>
         <span className="table-secondary">{[row.ambiente,row.capacidade&&row.capacidade+' lugares'].filter(Boolean).join(' · ')}</span>
         {row.comanda&&<><div className="table-card-footer"><strong>{currency(row.total)}</strong><span>{minutes(row.aberto_em,now)} min</span></div>
-          <span className="table-secondary">{row.pedidos_ativos} pedidos ativos{row.atendente?' · '+row.atendente:''}</span></>}
+          <span className="table-secondary">{row.atendente||(row.responsavel_definido===false?'Sem responsável':'Comanda aberta')}</span></>}
       </button>)}</div>
     </>}
-    {selected&&table&&<Drawer title={table.nome} onClose={()=>setSelected('')}>
+  </>;
+  const tableDetails=selected&&table&&<>
       {detailError&&<p role="alert" className="notice">{detailError}</p>}
       {message&&<p role="status" className="access-success">{message}</p>}
       {!details?!detailError&&<Skeleton label="Consultando comanda…"/>:<>
         <div className="sheet-context">
           <span className="table-state" data-state={kind(table)}>{historical?'Comanda encerrada':tableStatus[kind(table)]}</span>
           {current&&<p>Comanda #{current.id.slice(0,8)} · {localTime(current.aberto_em)}{open?' · '+minutes(current.aberto_em,now)+' min':''}
-            {table.atendente&&!historical?' · '+table.atendente:''}{current.clientes?' · '+current.clientes+' clientes':''}</p>}
+            {!historical?(table.atendente?' · '+table.atendente:table.responsavel_definido===false?' · Sem responsável':''):''}{current.clientes?' · '+current.clientes+' clientes':''}</p>}
           {historical&&<button className="ghost" onClick={()=>setHistorical(undefined)}>Voltar à comanda atual</button>}
         </div>
         <nav className="task-nav sheet-tabs" aria-label="Detalhes da mesa">{(['Consumo','Pedidos','Histórico','Pagamento'] as const).map(name=><button className={tab===name?'':'ghost'} key={name} aria-pressed={tab===name} onClick={()=>{setTab(name);setAction('');}}>{name}</button>)}</nav>
@@ -234,6 +247,19 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
             <button className="ghost" disabled={busy} onClick={()=>setAction(action==='transfer'?'':'transfer')}>Transferir mesa</button>
             <button className="ghost" disabled={busy} onClick={()=>setAction(action==='guests'?'':'guests')}>Clientes</button>
           </div>}
+          {open&&<button className="ghost" disabled={busy} onClick={()=>execute(async()=>{
+            setStaff(await call(db,'garcons_para_transferencia',{})??[]);
+            setAction('responsavel');
+          },'')}>{table.responsavel_definido===false?'Definir responsável':'Trocar garçom'}</button>}
+          {action==='responsavel'&&<form className="sheet-form" onSubmit={e=>form(e,data=>execute(async()=>{
+            await call(db,'transferir_responsavel',{p_comanda:current.id,p_garcom:data.get('garcom'),p_motivo:data.get('motivo')});
+            setAction('');
+          },'Garçom responsável atualizado.'))}>
+            <label>Garçom<select name="garcom" defaultValue="" required><option value="">{staff.length?'Selecione':'Nenhum garçom ativo'}</option>{staff.map(user=><option key={user.id} value={user.id}>{user.nome}</option>)}</select></label>
+            <label>Motivo<input name="motivo" minLength={2} maxLength={240} required/></label>
+            <button disabled={busy||!staff.length}>Salvar responsável</button>
+          </form>}
+          {open&&values&&<div className="tab-checkout-action"><strong>Saldo {currency(balance)}</strong><button onClick={()=>{setAction('');setTab('Pagamento');}}>Ir ao pagamento</button></div>}
           {action==='transfer'&&<form className="sheet-form" onSubmit={e=>form(e,data=>operate('TRANSFERIR',{mesa_id:data.get('mesa')},'Comanda transferida.'))}><label>Mesa disponível<select name="mesa" required defaultValue=""><option value="">Selecione</option>{rows?.filter(t=>t.ativo&&!t.comanda).map(t=><option key={t.id} value={t.id}>{t.nome}</option>)}</select></label><button disabled={busy}>Confirmar transferência</button></form>}
           {action==='guests'&&<form className="sheet-form" onSubmit={e=>form(e,data=>operate('CLIENTES',{clientes:Number(data.get('clientes'))}))}><label>Quantidade de clientes<input name="clientes" type="number" min="1" max="500" defaultValue={current.clientes??undefined} required/></label><button disabled={busy}>Salvar</button></form>}
         </>}
@@ -250,7 +276,7 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
           {!details.historico.length&&<p className="admin-empty">Nenhum evento para exibir.</p>}
           <h3>Comandas anteriores</h3>
           {!details.anteriores.length&&<p>Ainda não há comandas encerradas nesta mesa.</p>}
-          <ul className="admin-records">{details.anteriores.map(old=><li key={old.id}><div><strong>#{old.id.slice(0,8)}</strong><p>{localTime(old.encerrado_em)} · Recebido {currency(old.pago)}</p></div><button className="ghost" onClick={()=>{setHistorical(old.id);setTab('Consumo');}}>Consultar</button></li>)}</ul>
+          <ul className="admin-records">{details.anteriores.map(old=><li key={old.id}><div><strong>#{old.id.slice(0,8)}</strong><p>{localTime(old.encerrado_em)} · Recebido {currency(old.pago)}</p></div><button className="ghost" onClick={()=>{setHistorical(old.id);setTab('Pagamento');}}>Consultar</button></li>)}</ul>
         </>}
         {current&&values&&tab==='Pagamento'&&<>
           <dl className="tab-totals"><div><dt>Total</dt><dd>{currency(values.total)}</dd></div><div><dt>Recebido</dt><dd>{currency(values.pago)}</dd></div><div><dt>Saldo pendente</dt><dd>{currency(balance)}</dd></div></dl>
@@ -284,7 +310,7 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
           {action.startsWith('estorno:')&&<form className="sheet-form" onSubmit={e=>form(e,data=>{
             execute(async()=>{await call(db,'estornar_pagamento',{p_id:action.slice(8),p_motivo:String(data.get('motivo'))});setAction('');},'Pagamento estornado.');
           })}><label>Motivo do estorno<input name="motivo" minLength={2} maxLength={240} required/></label><button disabled={busy}>Confirmar estorno</button></form>}
-          <ThermalReceipt>
+          {!open&&balance===0&&values.pendentes===0&&<ThermalReceipt>
             <h3>{restaurantName}</h3>
             <p><strong>DOCUMENTO NÃO FISCAL</strong></p>
             <p>{table.nome} · Comanda #{current.id.slice(0,8)}</p>
@@ -296,10 +322,15 @@ export function Tables({db,rid,restaurantName,canManage,onOrder,initialTable,onC
             <p><strong>Total {currency(values.total)}</strong></p>
             <p>Recebido {currency(values.pago)} · Saldo {currency(balance)}</p>
             {details.pagamentos.filter(payment=>!payment.estornado_em).map(payment=><p key={payment.id}>{cashMethods[payment.forma]} · {currency(payment.valor)}</p>)}
-          </ThermalReceipt>
+          </ThermalReceipt>}
         </>}
       </>}
-    </Drawer>}
+  </>;
+  return <div className={splitView?'tables-module checkout-split':'tables-module'}>
+    <div className="checkout-tables">{tableList}</div>
+    {splitView?<aside className="checkout-details" aria-label="Detalhes da comanda">
+      {table&&tableDetails?<><div className="sheet-heading"><h2>{table.nome}</h2><button type="button" className="icon-button" aria-label="Limpar seleção" onClick={()=>setSelected('')}><Icon name="close"/></button></div><div className="sheet-body">{tableDetails}</div></>:<p>Selecione uma mesa para conferir a comanda.</p>}
+    </aside>:table&&tableDetails&&<Drawer title={table.nome} onClose={()=>setSelected('')}>{tableDetails}</Drawer>}
   </div>;
 }
 

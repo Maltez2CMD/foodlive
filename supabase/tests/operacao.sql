@@ -73,6 +73,24 @@ begin
   perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000005',true);
   if exists(select 1 from public.pedidos where id=pid) then raise exception 'Outro restaurante enxerga pedido'; end if;
   perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000007',true);
+  begin
+    perform public.abrir_atendimento(mesa);
+    raise exception 'Outro garçom conseguiu assumir a mesa';
+  exception when raise_exception then
+    if sqlerrm<>'Mesa em atendimento por outra pessoa' then raise; end if;
+  end;
+  begin
+    perform public.operar_comanda(atendimento,'SOLICITAR');
+    raise exception 'Outro garçom solicitou pagamento';
+  exception when raise_exception then
+    if sqlerrm<>'Comanda indisponível' then raise; end if;
+  end;
+  begin
+    perform public.enviar_pedido(gen_random_uuid(),atendimento,itens);
+    raise exception 'Outro garçom enviou pedido';
+  exception when raise_exception then
+    if sqlerrm<>'Comanda indisponível' then raise; end if;
+  end;
   if exists(select 1 from public.pedidos where id=pid)
     or exists(select 1 from public.pedido_itens where id=iid) then
     raise exception 'Garçom da mesma empresa enxerga o pedido de outro';
@@ -85,12 +103,6 @@ begin
   end;
   perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000002',true);
   if not exists(select 1 from public.pedido_itens where id=iid) then raise exception 'Cozinha não visualiza seu setor'; end if;
-  begin
-    perform public.movimentar_item(iid,'PRONTO');
-    raise exception 'Teste permitiu alteração pela cozinha';
-  exception when raise_exception then
-    if sqlerrm<>'Ação indisponível para este perfil' then raise; end if;
-  end;
   perform set_config('request.jwt.claim.sub',gerente,true);
   begin
     perform public.encerrar_atendimento(atendimento);
@@ -98,10 +110,12 @@ begin
   exception when raise_exception then
     if sqlerrm<>'Há itens pendentes neste atendimento' then raise; end if;
   end;
-  perform public.movimentar_pedido(pid,'PREPARANDO');
+  perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000002',true);
+  perform public.movimentar_item(iid,'PREPARANDO');
   if (select status from public.pedido_itens where id=iid) is distinct from 'PREPARANDO'
     then raise exception 'O pedido não avançou para preparo'; end if;
-  perform public.movimentar_pedido(pid,'PRONTO');
+  perform public.movimentar_item(iid,'PRONTO');
+  perform set_config('request.jwt.claim.sub',gerente,true);
   begin
     perform public.movimentar_item(iid,'RETIRADA',garcom::text);
     raise exception 'Teste permitiu atribuir retirada no balcão';
@@ -122,10 +136,15 @@ begin
   end;
   perform set_config('request.jwt.claim.sub',garcom,true);
   if not exists(select 1 from public.notificacoes where item_id=iid and tipo='PRONTO') then raise exception 'Notificação ausente'; end if;
+  perform public.operar_comanda(atendimento,'SOLICITAR');
   perform public.movimentar_pedido(pid,'ENTREGUE');
   if not exists(select 1 from public.entregas where item_id=iid and entregue_por=auth.uid() and retirado_em is null)
     then raise exception 'Entrega direta do garçom não registrada'; end if;
   if (select status from public.pedidos_status where id=pid) is distinct from 'FINALIZADO' then raise exception 'Status geral incorreto'; end if;
+  perform set_config('request.jwt.claim.sub',gerente,true);
+  perform public.transferir_responsavel(atendimento,'a1000000-0000-0000-0000-000000000007','Troca de turno');
+  perform set_config('request.jwt.claim.sub','a1000000-0000-0000-0000-000000000007',true);
+  perform public.operar_comanda(atendimento,'SOLICITAR');
   perform set_config('request.jwt.claim.sub',gerente,true);
   if not exists(select 1 from public.vendas_itens where item_id=iid and valor=20 and quantidade=1)
     then raise exception 'Valor da venda não registrado'; end if;

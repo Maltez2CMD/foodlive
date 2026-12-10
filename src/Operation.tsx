@@ -17,7 +17,7 @@ type Line = { id: string; produto_id: string; preco: number; quantidade: number;
 type Pending = { p_id: string; p_atendimento: string; p_itens: Line[]; erro?: string };
 type Item = Row & { direto_na_conta?:boolean; pedido_id: string; setor_id: string; quantidade: number; status: string; observacoes: string; criado_em: string; preco: number; pedido_item_adicionais: (Row & {preco:number})[]; movimentacoes_itens: {novo:string;motivo:string|null;criado_em:string;usuario_id:string}[] };
 type Order = { id: string; atendimento_id: string; garcom_id: string };
-type Service = { id: string; mesa_id: string; aberto_em:string; encerrado_em: string | null };
+type Service = { id: string; mesa_id: string; aberto_em:string; encerrado_em: string | null; garcom_responsavel_id?:string|null; pagamento_solicitado_em?:string|null };
 type Notice = { id: string; tipo: string; lida_em: string | null; item_id: string; criado_em: string | null };
 type Snapshot = {
   mesas: (Row & {ativo: boolean})[]; setores: (Row & {ativo: boolean})[]; categorias: (Row & {ativo: boolean;tipo_cardapio?:CatalogKind|null})[];
@@ -347,6 +347,8 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
 
   const tableService = (mesa: string) => data.atendimentos.find(a => a.mesa_id === mesa && !a.encerrado_em);
   const tableName = (atendimento?: string) => data.mesas.find(m => m.id === data.atendimentos.find(a => a.id === atendimento)?.mesa_id)?.nome ?? 'Mesa';
+  const activeService=data.atendimentos.find(row=>row.id===service);
+  const canAdd=!!activeService&&!activeService.encerrado_em&&!activeService.pagamento_solicitado_em&&(!waiterView||activeService.garcom_responsavel_id===id);
   const kitchenDisplay=production||kitchenMode;
   const ordersById=new Map(data.pedidos.map(order=>[order.id,order]));
   const staffById=new Map(data.usuarios.map(user=>[user.id,user.nome]));
@@ -398,7 +400,8 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
   });
   const cartCount = cart.reduce((total,line)=>total+line.quantidade,0);
   const cartTotal = cart.reduce((total,line)=>total+lineAmount(line),0);
-  const openTables = data.mesas.filter(m=>tableService(m.id));
+  const openTables = data.mesas.filter(m=>tableService(m.id)).sort((a,b)=>
+    Number(tableService(b.id)?.garcom_responsavel_id===id)-Number(tableService(a.id)?.garcom_responsavel_id===id));
   const freeTables = data.mesas.filter(m=>m.ativo&&!tableService(m.id));
   const categoriesById=new Map(data.categorias.map(row=>[row.id,row]));
   const sectorsById=new Map(data.setores.map(row=>[row.id,row]));
@@ -448,12 +451,14 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
   }
   function renderTable(m:Snapshot['mesas'][number]){
     const active=tableService(m.id);
-    return <button type="button" key={m.id} className={active?'':'ghost'} disabled={busy||(!online&&!active)} onClick={()=>void run(async()=>{
-      setService(online&&m.ativo?await rpc('abrir_atendimento',{p_mesa:m.id}):active?.id??'');
+    const own=active?.garcom_responsavel_id===id;
+    const other=waiterView&&!!active&&!own;
+    const status=!active?'Livre':active.pagamento_solicitado_em?'Aguardando pagamento':!waiterView?'Aberta':own?'Sua mesa':active.garcom_responsavel_id?'Outro atendente':'Sem responsável';
+    return <button type="button" key={m.id} className="ghost" data-table-status={active?.pagamento_solicitado_em?'payment':other?'other':active?'owned':'free'} disabled={busy||other||(!online&&!active)} onClick={()=>void run(async()=>{
+      setService(active?.id??await rpc('abrir_atendimento',{p_mesa:m.id}));
       await refresh();
-    })}><Icon name="tables"/><strong>{m.nome}</strong><small>{active?'Aberta':'Livre'}</small>
-      {active&&<span>{Math.max(0,Math.floor((now-Date.parse(active.aberto_em))/60000))} min</span>}
-      {active&&manager&&<span>{money.format(tabTotal(active.id))}</span>}
+    })}><Icon name="tables"/><strong>{m.nome}</strong><small>{status}</small>
+      {active&&(manager||own)&&online&&<span>{money.format(tabTotal(active.id))}</span>}
     </button>;
   }
   function renderTicket(item:Item){
@@ -475,9 +480,9 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
             {!production&&!waiterView&&<strong>{money.format(amount(item))}</strong>}
           </div>
           {!production&&!waiterView&&firstForOrder&&orderItems.length>1&&<small>Total do pedido: {money.format(orderTotal)}</small>}
-          {!history&&online&&(manager||canDeliver)&&<div className="operation-actions">
-            {manager&&item.status==='NOVO'&&<button disabled={busy} onClick={()=>action(item.id,'PREPARANDO')}> {pendingItems.length===1?'Em preparo':'Preparar item'}</button>}
-            {manager&&['NOVO','PREPARANDO'].includes(item.status)&&<button disabled={busy} onClick={()=>action(item.id,'PRONTO')}>{pendingItems.length===1?'Pedido pronto':'Item pronto'}</button>}
+          {!history&&online&&(manager||production||canDeliver)&&<div className="operation-actions">
+            {(manager||production)&&item.status==='NOVO'&&<button disabled={busy} onClick={()=>action(item.id,'PREPARANDO')}>Iniciar preparo</button>}
+            {(manager||production)&&item.status==='PREPARANDO'&&<button disabled={busy} onClick={()=>action(item.id,'PRONTO')}>Marcar pronto</button>}
             {manager&&['NOVO','PREPARANDO'].includes(item.status)&&<form onSubmit={e=>{e.preventDefault();action(item.id,'RECUSADO',String(new FormData(e.currentTarget).get('motivo')));}}><input name="motivo" aria-label="Motivo da recusa" placeholder="Motivo da recusa" maxLength={500} required/><button className="ghost" disabled={busy}>Recusar</button></form>}
             {manager&&view==='Mesas'&&item.direto_na_conta&&item.status==='ENTREGUE'&&<button className='ghost' disabled={busy} onClick={()=>removeFromTab(item)}>Remover da conta</button>}
             {manager&&['NOVO','PREPARANDO'].includes(item.status)&&<button className="ghost" disabled={busy} onClick={()=>{const motivo=window.prompt('Motivo do cancelamento:')?.trim();if(motivo)action(item.id,'CANCELADO',motivo);}}>Cancelar item</button>}
@@ -507,7 +512,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         }}>{tab}</button>)}</div>
       </details>}
     </nav>}
-    {production&&<p className="display-only-label">Somente visualização</p>}{message&&!sheet&&<p role="status" className="notice">{message}</p>}
+    {message&&!sheet&&<p role="status" className="notice">{message}</p>}
     {!loaded&&online&&!message?<Skeleton label='Carregando operação…'/>:(!loaded||(!online||!serverAvailable)&&!waiter)?<div className="operation-actions"><p>Aguardando conexão com o servidor.</p><button type="button" className="ghost" disabled={busy||!online} onClick={()=>void run(refresh)}>Tentar novamente</button></div>:<>
       {view==='Indicadores' && <div className="table-map">
         {[
@@ -549,10 +554,11 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         {service&&<>
         <div className="active-table">
           <button className="text-button" disabled={busy||cartCount>0} onClick={()=>{setService('');closeEditor();setFilter('');setCategory('');setMenuKind('TODOS');}}>← Mesas</button>
-          <h3>{tableName(service)}</h3>{manager&&<span className="order-tag">{money.format(tabTotal(service))} na conta</span>}
+          <h3>{tableName(service)}</h3>{online&&<span className="order-tag">{money.format(tabTotal(service))} {waiterView?'nos seus pedidos':'na conta'}</span>}
           {manager&&cartCount>0&&<button type="button" className="text-button" onClick={()=>cartHeading.current?.focus()}>Ver carrinho · {cartCount}</button>}
         </div>
-        <div className={waiterView?'waiter-order':''}><div className="waiter-catalog">
+        {!canAdd&&<p className="notice">{activeService?.pagamento_solicitado_em?'Aguardando pagamento. O caixa pode reabrir a comanda.':activeService?.encerrado_em?'Comanda encerrada.':'A comanda não está disponível para novos pedidos.'}</p>}
+        {canAdd&&<><div className={waiterView?'waiter-order':''}><div className="waiter-catalog">
         <div className="operation-actions waiter-search">
           <input aria-label="Buscar produto" placeholder="Buscar produto" value={filter} onChange={e=>setFilter(e.target.value)}/>
           {!waiterView&&<select aria-label="Categoria" value={category} onChange={e=>setCategory(e.target.value)}>
@@ -594,7 +600,8 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         {cart.length>0&&!waiterView&&renderCart(false)}</div>
         {waiterView&&cartCount>0&&<button type="button" className="waiter-cart-bubble" aria-haspopup="dialog" aria-label={`Abrir carrinho de ${tableName(service)}, ${cartCount} itens, ${money.format(cartTotal)}`} disabled={!!product} onClick={()=>{setMessage('');setSheet('cart');}}><Icon name="cart" size={24}/><span aria-hidden="true">{cartCount}</span></button>}
         {waiterView&&sheet==='cart'&&<BottomSheet title={`Carrinho · ${tableName(service)}`} onClose={()=>setSheet(undefined)}>{renderCart(true)}</BottomSheet>}
-        {!manager&&<button className="ghost" disabled={busy||!online||cartCount>0||pending.some(p=>p.p_atendimento===service)} onClick={()=>void run(async()=>{
+        </>}
+        {waiterView&&canAdd&&<button className="ghost" disabled={busy||!online||cartCount>0||pending.some(p=>p.p_atendimento===service)} onClick={()=>void run(async()=>{
           await rpc('operar_comanda',{p_comanda:service,p_acao:'SOLICITAR'});
           setMessage('Fechamento solicitado ao caixa.');await refresh();
         })}>Solicitar fechamento</button>}
@@ -623,7 +630,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
       {history&&<label>Mesa<select value={historyMesa} onChange={e=>setHistoryMesa(e.target.value)}><option value=''>Todas as mesas</option>{data.mesas.map(m=><option key={m.id} value={m.id}>{m.nome}</option>)}</select></label>}
       {(view==='Meus pedidos'||view==='Fila'&&layout==='list'||view==='Histórico')&&items.length===0&&<p className='admin-empty'>Nenhum pedido nesta visualização.</p>}
       {(view==='Mesas'?!!service:['Fila','Balcão','Histórico','Meus pedidos'].includes(view))&&(
-        view==='Fila'&&(kitchenMode||layout==='board')&&!statusFilter
+        view==='Fila'&&(kitchenDisplay||layout==='board')&&!statusFilter
           ? <div className="order-board">{activeStages.map(stage=>{
             const cards=items.filter(item=>item.status===stage);
             return <section className="order-column" key={stage}><h3>{statusLabel[stage]} <span>{cards.length}</span></h3>
