@@ -15,7 +15,7 @@ export function PlatformOverview({db}:{db:SupabaseClient}){
         ['Restaurantes',data.restaurantes],['Ativos',data.ativos],['Suspensos',data.suspensos],
         ['Receita mensal contratada',money(data.mensalidade_contratada)],['Mensalidades recebidas',money(data.recebido_mes)],['Mensalidades pendentes',money(data.pendente)],
       ]}/>
-      <div className="platform-chart-grid"><section><h2>Próximos vencimentos</h2>{data.proximos_vencimentos.length?<div className="sales-table-wrap"><table className="sales-table"><thead><tr><th>Restaurante</th><th>Vencimento</th><th>Saldo</th></tr></thead><tbody>{data.proximos_vencimentos.map(x=><tr key={x.id}><td>{x.restaurante}</td><td>{date(x.vencimento)}</td><td>{money(x.saldo)}</td></tr>)}</tbody></table></div>:<p className="admin-empty">Nenhum vencimento nos próximos 30 dias.</p>}</section>
+      <div className="platform-chart-grid"><section><h2>Próximos vencimentos</h2>{data.proximos_vencimentos.length?<div className="sales-table-wrap" role="region" tabIndex={0} aria-label="Próximos vencimentos"><table className="sales-table"><thead><tr><th>Restaurante</th><th>Vencimento</th><th>Saldo</th></tr></thead><tbody>{data.proximos_vencimentos.map(x=><tr key={x.id}><td>{x.restaurante}</td><td>{date(x.vencimento)}</td><td>{money(x.saldo)}</td></tr>)}</tbody></table></div>:<p className="admin-empty">Nenhum vencimento nos próximos 30 dias.</p>}</section>
         <section><h2>Atividade recente</h2>{data.atividades.length?<ul className="admin-records">{data.atividades.slice(0,10).map(x=><li key={x.id}><div><strong>{x.acao}</strong><p>{x.tabela}</p></div><time>{dt(x.criado_em)}</time></li>)}</ul>:<p className="admin-empty">Sem atividades registradas.</p>}</section></div>
     </>}</section>;
 }

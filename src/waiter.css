@@ -31,4 +31,6 @@
 
 @media (max-width: 48rem) {
   .waiter-main .operation {padding:clamp(.7rem,3vw,1rem);}
+  .operation-sheet {max-height:calc(100dvh - .5rem);padding-bottom:env(safe-area-inset-bottom);scroll-padding-block:4.5rem 1rem}
+  .operation-sheet :is(input:not([type='checkbox'],[type='radio']),select,textarea) {font-size:1rem;min-width:0;max-width:100%}
 }

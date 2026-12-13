@@ -46,6 +46,20 @@
 .qr-team-queue {margin-block:.75rem;padding:.75rem}
 .qr-team-queue h3,.qr-team-queue li p {margin:.15rem 0}
 .qr-team-queue article {flex-wrap:wrap}
+.qr-decision-status:empty {margin:0}
+.qr-decision-status:not(:empty) {margin:.5rem 0;color:var(--primary-ink);font-weight:650}
+.qr-decision-actions {gap:.75rem}
+.qr-team-queue summary {min-height:44px;padding-block:.5rem;overflow-wrap:anywhere}
+.qr-team-queue button {min-height:44px}
+.qr-restaurant-title h1,.qr-product-description {overflow-wrap:anywhere}
+@media (max-width:30rem) {
+  .qr-decision-actions {display:grid;grid-template-columns:minmax(0,1fr)}
+  .qr-service-status button {width:100%}
+  .qr-heading {flex-wrap:wrap}
+  .qr-print-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr))}
+  .qr-print-grid .operation-actions {justify-content:center}
+  .qr-print-grid .operation-actions a {display:inline-flex;align-items:center;min-height:44px}
+}
 .qr-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(min-width:48rem){
   .qr-print-grid {grid-template-columns:repeat(3,minmax(0,1fr))}

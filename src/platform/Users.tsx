@@ -97,7 +97,7 @@ export function PlatformUsers({db,restaurants}:{db:SupabaseClient;restaurants:Re
       <label>Perfil<select value={role} onChange={event=>{setRole(event.target.value);setOffset(0);}}><option value="">Todos</option>{Object.entries(roles).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
       <label>Situação<select value={active} onChange={event=>{setActive(event.target.value);setOffset(0);}}><option value="">Todas</option><option value="true">Ativos</option><option value="false">Inativos</option></select></label>
     </div>
-    {loading?<Skeleton label="Carregando usuários…"/>:!error&&(!rows.length?<p className="admin-empty">Nenhum usuário encontrado.</p>:<div className="sales-table-wrap"><table className="sales-table">
+    {loading?<Skeleton label="Carregando usuários…"/>:!error&&(!rows.length?<p className="admin-empty">Nenhum usuário encontrado.</p>:<div className="sales-table-wrap" role="region" tabIndex={0} aria-label="Usuários da plataforma"><table className="sales-table">
       <thead><tr><th>Usuário</th><th>Login / e-mail</th><th>Restaurante</th><th>Perfil</th><th>Criado em</th><th>Status</th><th>Ações</th></tr></thead>
       <tbody>{rows.map(user=><tr key={user.id}>
         <th scope="row">{user.nome}</th><td>{user.login}{user.email&&user.email!==user.login&&<small className="platform-subline">{user.email}</small>}</td><td>{user.restaurante??'FoodLive'}</td>

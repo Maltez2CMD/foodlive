@@ -64,7 +64,7 @@ export function DailySales({db,rid,timezone}:{db:SupabaseClient;rid:string;timez
         <section className="report-card">
           <div className="panel-heading"><h2>Registro por dia</h2></div>
           {daysWithSales===0&&<p className="admin-empty">Nenhuma venda registrada no período.</p>}
-          <div className="sales-table-wrap"><table className="sales-table">
+          <div className="sales-table-wrap" role="region" tabIndex={0} aria-label="Vendas por dia"><table className="sales-table">
             <thead><tr><th scope="col">Dia</th><th scope="col">Pedidos com entregas</th><th scope="col">Unidades</th><th scope="col">Consumo lançado</th><th scope="col">Recebido</th></tr></thead>
             <tbody>{[...rows].reverse().map(row=><tr key={row.dia}>
               <th scope="row"><time dateTime={row.dia}>{calendarDate(row.dia)}</time>{row.dia===today&&<span className="order-tag">Em andamento</span>}</th>

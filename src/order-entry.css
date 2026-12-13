@@ -91,3 +91,29 @@
 @media (min-width:48.01rem) {
   .product-shell .order-entry-footer {inset-inline-start:var(--side)}
 }
+
+@media (max-width:48rem) {
+  .order-entry-title h1 {overflow-wrap:anywhere}
+  .order-entry:has(:is(input[type='search'],textarea):focus) .order-entry-footer {
+    position:static;
+    padding:0;
+  }
+}
+@media (max-width:24rem) {
+  .order-catalog[data-layout='cards'] {grid-template-columns:minmax(0,1fr)}
+  .order-catalog[data-layout='list'] .order-product:has(img):has(.order-product-quantity) {
+    grid-template-columns:3rem minmax(0,1fr);
+  }
+  .order-catalog[data-layout='list'] .order-product:has(img) .order-product-quantity {
+    grid-column:2;
+    justify-self:end;
+    gap:.5rem;
+  }
+  .order-entry header.order-entry-header:not(.qr-restaurant-header) {flex-wrap:wrap}
+  .order-entry-title {flex-basis:calc(100% - 4rem)}
+}
+@media (orientation:landscape) and (max-height:30rem) {
+  .operation.order-composing,.waiter-main .operation.order-composing {padding-bottom:1rem}
+  .order-entry-footer {position:sticky;padding-inline:0}
+  .order-entry-footer-inner {grid-template-columns:minmax(0,1fr) minmax(10rem,1fr);align-items:center}
+}

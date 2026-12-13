@@ -68,7 +68,7 @@ export function Drawer({title,children,onClose}:{title:string;children:ReactNode
     return ()=>{if(element?.open)element.close();};
   },[]);
   return <dialog ref={dialog} className="sheet-dialog" aria-labelledby="drawer-title" onCancel={e=>{e.preventDefault();onClose();}}>
-    <div className="sheet-heading"><h2 id="drawer-title">{title}</h2><button type="button" className="icon-button" aria-label="Fechar painel" onClick={onClose}><Icon name="close"/></button></div>
+    <div className="sheet-heading"><h2 id="drawer-title">{title}</h2><button type="button" className="ghost sheet-back" onClick={onClose}><Icon name="chevron"/>Voltar às mesas</button></div>
     <div className="sheet-body">{children}</div>
   </dialog>;
 }
@@ -247,17 +247,18 @@ export function Tables({db,rid,restaurantName,canManage,canReceive,onOrder,onCas
     </>}
   </>;
   const tableDetails=selected&&table&&<>
-      {!historyOnly&&!historical&&<QrOrders db={db} mesa={selected}/>}
       {detailError&&<p ref={focusForm} tabIndex={-1} role="alert" className="notice checkout-payment-region">{detailError} {canReceive&&detailError.includes('Abra o caixa')&&<button type="button" className="ghost" onClick={onCash}>Ir ao caixa</button>}</p>}
       {message&&<p role="status" className="access-success">{message}</p>}
       {!details?!detailError&&<Skeleton label="Consultando comanda…"/>:<>
         <div className="sheet-context">
           <span className="table-state" data-state={kind(table)}>{historical?current?.cancelado_em?'Comanda cancelada':'Comanda encerrada':tableStatus[kind(table)]}</span>
           {current&&<p>Comanda #{current.id.slice(0,8)} · {localTime(current.aberto_em)}{open?' · '+minutes(current.aberto_em,now)+' min':''}
-            {!historical?(table.atendente?' · '+table.atendente:table.responsavel_definido===false?' · Sem responsável':''):''}{current.clientes?' · '+current.clientes+' clientes':''}</p>}
+            {current.clientes?' · '+current.clientes+' clientes':''}</p>}
+          {current&&!historical&&<p><strong>Responsável</strong> {table.atendente||'Sem responsável'}</p>}
           {historical&&!historyOnly&&<button className="ghost" onClick={()=>setHistorical(undefined)}>Voltar à comanda atual</button>}
         </div>
         <SlidingTabs className="task-nav sheet-tabs" label="Detalhes da mesa">{(['Consumo','Pedidos','Histórico','Pagamento'] as const).map(name=><button className={tab===name?'':'ghost'} key={name} aria-pressed={tab===name} onClick={()=>{setTab(name);setAction('');}}>{name}</button>)}</SlidingTabs>
+        {!historyOnly&&!historical&&<QrOrders key={selected} db={db} mesa={selected}/>}
         {!current&&tab!=='Histórico'&&<div className="admin-empty">
           {table.ativo?'Mesa sem comanda aberta.':'Mesa indisponível.'}
           {table.ativo&&(canManage||canReceive)&&<p><button disabled={busy} onClick={()=>execute(async()=>{await call(db,'abrir_atendimento',{p_mesa:table.id});},'Comanda aberta.')}>Abrir comanda</button></p>}
