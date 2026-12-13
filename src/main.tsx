@@ -283,6 +283,7 @@ function App() {
       {id:'cash',label:'Recebimentos',icon:'chart',group:'Caixa'},
       {id:'history',label:'Histórico de comandas',icon:'orders',group:'Caixa'},
     ] as Destination[]:[]),
+    ...(manager&&!owner?[{id:'cash',label:'Fechamento de turno',icon:'chart' as const,group:'Caixa'}]:[]),
     ...(owner?[{id:'setup',label:'Configurações',icon:'settings' as const,group:'Restaurante'}]:[]),
   ];
   const catalogPages:Record<string,string>={products:'produtos',categories:'categorias',extras:'grupos_adicionais',sectors:'setores','table-setup':'mesas'};
@@ -409,8 +410,8 @@ function App() {
             {workspace==='team-performance'&&owner&&!basic&&<TeamPerformance key={restaurant.id} db={db} rid={restaurant.id} timezone={restaurant.fuso??'America/Sao_Paulo'}/>}
             {workspace==='staff'&&canManageTeam&&<AccessManagement key={restaurant.id} db={db} restaurant={restaurant} owners={[]} onChange={reload}
               actorRole={i.perfil as 'PROPRIETARIO'|'GERENTE'} canManageTeam={canManageTeam}/>}
-            {canReceive&&workspace==='cash'&&<CashDesk db={db} rid={restaurant.id} onTables={id=>{setSelectedTable(id??'');navigate('tables');}}/>}
-            {((cash&&cashWorkspace==='tables')||manager&&workspace==='tables'||canReceive&&workspace==='history'||manager&&!owner&&workspace==='cash')&&<>
+            {(canReceive||manager)&&workspace==='cash'&&<CashDesk db={db} rid={restaurant.id} canOperate={canReceive} canAuthorizeHandoff={manager} onTables={id=>{setSelectedTable(id??'');navigate('tables');}}/>}
+            {((cash&&cashWorkspace==='tables')||manager&&workspace==='tables'||canReceive&&workspace==='history')&&<>
               {manager&&<nav className="task-nav" aria-label="Acompanhamento de comandas"><button className="ghost" onClick={()=>navigate('orders')}>Pedidos</button><button className="ghost" onClick={()=>navigate('kitchen')}>Produção</button></nav>}
               {cash&&cashWorkspace==='tables'&&<nav className="task-nav" aria-label="Acompanhamento de comandas"><button className="ghost" onClick={()=>navigate('orders')}>Pedidos prontos</button></nav>}
               <Tables key={workspace} db={db} rid={restaurant.id} restaurantName={restaurant.nome} canManage={manager} canReceive={canReceive} historyOnly={workspace==='history'} initialTable={workspace==='history'?undefined:selectedTable} onCash={()=>navigate('cash')} onOrder={id=>{setSelectedTable(id);navigate('new-order');}}/>

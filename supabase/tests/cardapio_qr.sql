@@ -107,6 +107,7 @@ begin
   set local role authenticated;
   perform set_config('request.jwt.claim.sub','b1000000-0000-0000-0000-000000000002',true);
   if (public.qr_fila()->'pedidos')<>'[]'::jsonb then raise exception 'Fila exposta a outro restaurante'; end if;
+  if public.qr_decisao_estado(pedido_a) is not null then raise exception 'Estado QR exposto a outro restaurante'; end if;
   begin
     perform public.qr_decidir(pedido_a,true);
     raise exception 'Outro restaurante aprovou solicitação';
@@ -130,6 +131,7 @@ begin
   if public.qr_aceitar_chamada(mesa_a,chamada_em) is distinct from atendimento then raise exception 'Chamado não reaproveitou a comanda aberta'; end if;
   if not exists(select 1 from public.atendimentos where id=atendimento and garcom_responsavel_id=auth.uid())
     or jsonb_array_length(public.qr_fila()->'pedidos')<>3 then raise exception 'Garçom não assumiu a comanda e seus pedidos'; end if;
+  if public.qr_decisao_estado(pedido_a) is distinct from 'PENDENTE' then raise exception 'Consulta QR não encontrou pedido pendente'; end if;
   if jsonb_array_length(public.qr_fila()->'chamadas')<>0 then raise exception 'Chamada atendida ainda visível'; end if;
   reset role;
   update public.produtos set disponivel=false where id='b6000000-0000-0000-0000-000000000001';
@@ -145,6 +147,7 @@ begin
   set local role authenticated;
   perform public.qr_decidir(pedido_a,true);
   perform public.qr_decidir(pedido_a,true);
+  if public.qr_decisao_estado(pedido_a) is distinct from 'ACEITA' then raise exception 'Consulta QR não encontrou o aceite confirmado'; end if;
   perform public.qr_decidir(pedido_b,true);
   perform public.enviar_pedido(gen_random_uuid(),atendimento,jsonb_set(itens,'{0,id}',to_jsonb(gen_random_uuid())));
   if (select count(*) from public.pedidos where atendimento_id=atendimento and origem='QR')<>2

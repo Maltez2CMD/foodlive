@@ -19,7 +19,7 @@ type Product = Row & { direto_na_conta?:boolean; categoria_id: string; setor_id:
 type Group = Row & { produto_id: string; minimo: number; maximo: number; obrigatorio: boolean; ativo: boolean };
 type Option = Row & { grupo_id: string; preco: number; disponivel: boolean };
 type Line = { id: string; produto_id: string; preco: number; quantidade: number; observacoes: string; adicionais: {id: string; preco: number}[] };
-type Pending = { p_id: string; p_atendimento: string; p_itens: Line[]; erro?: string };
+type Pending = { p_id: string; p_atendimento: string; p_itens: Line[]; erro?: string; conferir?: boolean };
 type Item = Row & { direto_na_conta?:boolean; pedido_id: string; setor_id: string; quantidade: number; status: string; observacoes: string; criado_em: string; preco: number; pedido_item_adicionais: (Row & {preco:number})[]; movimentacoes_itens: {novo:string;motivo:string|null;criado_em:string;usuario_id:string}[] };
 type Order = { id: string; atendimento_id: string; garcom_id: string; origem?:'GARCOM'|'QR' };
 type Service = { id: string; mesa_id: string; aberto_em:string; encerrado_em: string | null; garcom_responsavel_id?:string|null; pagamento_solicitado_em?:string|null };
@@ -286,17 +286,29 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
     void (async () => {
       let change: (queue: Pending[])=>Pending[];
       try {
-        await rpc('enviar_pedido',{p_id:next.p_id,p_atendimento:next.p_atendimento,p_itens:next.p_itens});
+        let received=false;
+        if(next.conferir){
+          setMessage('Conferindo se chegou…');
+          const {data:pedido,error,status}=await db.from('pedidos').select('id')
+            .eq('restaurante_id',rid).eq('atendimento_id',next.p_atendimento).eq('id',next.p_id).maybeSingle();
+          if(error)throw Object.assign(error,{status,consulta:true});
+          received=!!pedido;
+        }
+        if(!received){
+          await updateLocal<Pending[]>(key+'/fila',queue=>(queue??[]).map(p=>p.p_id===next.p_id?{...p,conferir:true}:p));
+          await rpc('enviar_pedido',{p_id:next.p_id,p_atendimento:next.p_atendimento,p_itens:next.p_itens});
+        }
         change = queue => queue.filter(p => p.p_id !== next.p_id);
       } catch (error) {
         const msg = errorText(error);
         const status=error&&typeof error==='object'&&'status' in error?error.status:undefined;
-        if (!navigator.onLine || [0,408,429,502,503,504].includes(Number(status)) || /fetch|network|timeout/i.test(msg)) {
-          setMessage('Pedido guardado neste aparelho. Aguardando conexão com o servidor.');
+        if (!navigator.onLine || [0,408,429].includes(Number(status)) || Number(status)>=500 ||
+          /fetch|network|timeout/i.test(msg) || (error&&typeof error==='object'&&'consulta' in error)) {
+          setMessage('Conferindo se chegou… O FoodLive vai consultar este pedido antes de tentar enviar novamente.');
           await new Promise(resolve => setTimeout(resolve,status===429?60000:5000));
           change = queue => [...queue];
         } else {
-          change = queue => queue.map(p => p.p_id === next.p_id ? {...p,erro:msg} : p);
+          change = queue => queue.map(p => p.p_id === next.p_id ? {...p,conferir:false,erro:msg} : p);
         }
       }
       const updated = await updateLocal<Pending[]>(key+'/fila',queue=>change(queue??[]));
@@ -307,7 +319,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
         await refresh();
       }
     })().catch(error => { syncing.current = false; setMessage(errorText(error)); });
-  },[pending,online,restored,key,waiter]);
+  },[pending,online,restored,key,waiter,rid]);
 
   useEffect(() => {
     if(production&&!loaded)return;
@@ -713,7 +725,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
           </BottomSheet>}
         </div>}
 
-        {pending.length>0&&<div><h3>Pedidos locais pendentes</h3>{pending.filter(p=>p.p_id!==reviewing).map(p=><article key={p.p_id}><div>{tableName(p.p_atendimento)} · {p.p_itens.length} item(ns)<p>{p.erro ?? 'Aguardando confirmação do servidor'}</p></div>
+        {pending.length>0&&<div><h3>Pedidos locais pendentes</h3>{pending.filter(p=>p.p_id!==reviewing).map(p=><article key={p.p_id}><div>{tableName(p.p_atendimento)} · {p.p_itens.length} item(ns)<p>{p.erro ?? (p.conferir?'Conferindo se chegou…':'Aguardando confirmação do servidor')}</p></div>
           {p.erro&&<div className="operation-actions"><button disabled={busy||syncing.current} onClick={()=>void run(async()=>{
             setPending(await updateLocal<Pending[]>(key+'/fila',queue=>(queue??[]).map(x=>x.p_id===p.p_id?{...x,erro:undefined}:x)));
           })}>Tentar novamente</button>{/Preço atualizado|indisponível|encerrado|Confira as escolhas/.test(p.erro)&&<button className='ghost' disabled={busy||!online||syncing.current} onClick={()=>void run(()=>reviewOrder(p))}>Revisar pedido</button>}<button className="ghost" disabled={busy||syncing.current} onClick={()=>void run(async()=>{

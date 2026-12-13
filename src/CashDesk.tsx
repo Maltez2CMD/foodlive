@@ -9,18 +9,20 @@ import { Icon, Skeleton } from './Design';
 import { watchChanges } from './realtime';
 import './cash-desk.css';
 
-type Turn={id:string;abertura:number;aberto_em:string;fechado_em:string|null;valor_contado:number|null};
+type PendingTable={mesa_id:string;mesa:string;comanda_id:string;em_producao:boolean};
+type Turn={id:string;abertura:number;aberto_em:string;fechado_em:string|null;valor_contado:number|null;passagem_turno?:{motivo:string;mesas:PendingTable[]}};
 type Payment={id:string;valor:number;forma:keyof typeof cashMethods;criado_em:string;estornado_em:string|null};
 type Move={id:string;tipo:string;valor:number;motivo:string;criado_em:string};
 const actionTitles={ABRIR:'Abrir caixa',FECHAR:'Fechar caixa',SANGRIA:'Registrar sangria',SUPRIMENTO:'Registrar suprimento'};
 type Action=keyof typeof actionTitles;
-export function CashDesk({db,rid,onTables}:{db:SupabaseClient;rid:string;onTables:(mesa?:string)=>void}){
+export function CashDesk({db,rid,onTables,canAuthorizeHandoff,canOperate}:{db:SupabaseClient;rid:string;onTables:(mesa?:string)=>void;canAuthorizeHandoff:boolean;canOperate:boolean}){
   const [queue,setQueue]=useState<{mesa_id:string;mesa:string;motivo:string;detalhe:string;desde:string}[]>();
   const [turns,setTurns]=useState<Turn[]>();
   const [chosen,setChosen]=useState('');
   const [payments,setPayments]=useState<Payment[]>([]);
   const [moves,setMoves]=useState<Move[]>([]);
   const [action,setAction]=useState<Action>();
+  const [pendingTables,setPendingTables]=useState<PendingTable[]>();
   const [detailsTurn,setDetailsTurn]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -77,8 +79,15 @@ export function CashDesk({db,rid,onTables}:{db:SupabaseClient;rid:string;onTable
   }
   const accounts=[...queuedTables.values()].filter(table=>table.paymentRequested);
   const deliveries=[...queuedTables.values()].filter(table=>table.ready.length&&!table.paymentRequested);
+  const needsHandoff=!!pendingTables?.length;
+  const canClose=!!pendingTables&&(!needsHandoff||canAuthorizeHandoff);
+  async function loadPendingTables(){
+    setPendingTables(undefined);
+    const data=await call(db,'pendencias_fechamento_caixa',{});
+    setPendingTables(data as PendingTable[]);
+  }
   function submit(event:FormEvent<HTMLFormElement>){
-    event.preventDefault();if(busy||!action||(action==='FECHAR'&&(!detailsReady||turn?.id!==active?.id)))return;
+    event.preventDefault();if(busy||!action||(action==='FECHAR'&&(!canClose||!detailsReady||turn?.id!==active?.id)))return;
     const data=new FormData(event.currentTarget);
     const valor=Number(data.get('valor')), motivo=String(data.get('motivo')??'').trim();
     const request=JSON.stringify([action,valor,motivo,turn?.id]);
@@ -86,9 +95,12 @@ export function CashDesk({db,rid,onTables}:{db:SupabaseClient;rid:string;onTable
     const id=action==='FECHAR'?active?.id:key.current;
     if(!id)return;
     setBusy(true);setError('');setMessage('');
-    void call(db,'operar_caixa',{p_id:id,p_acao:action,p_dados:{valor,motivo}})
+    const fields=action==='FECHAR'&&needsHandoff
+      ? {valor,motivo,fundo_proximo_turno:Number(data.get('fundo')),comandas_conferidas:pendingTables?.map(table=>table.comanda_id)}
+      : {valor,motivo};
+    void call(db,'operar_caixa',{p_id:id,p_acao:action,p_dados:fields})
       .then(async()=>{
-        setMessage(action==='FECHAR'?'Caixa fechado.':action==='ABRIR'?'Caixa aberto.':'Movimento registrado.');
+        setMessage(action==='FECHAR'?needsHandoff?'Passagem registrada. Próximo turno aberto.':'Caixa fechado.':action==='ABRIR'?'Caixa aberto.':'Movimento registrado.');
         signature.current='';setAction(undefined);
         if(action==='FECHAR')setChosen(id);
         await load();
@@ -97,11 +109,15 @@ export function CashDesk({db,rid,onTables}:{db:SupabaseClient;rid:string;onTable
           if(result.error)throw result.error;
           setMoves(result.data??[]);
         }
-      }).catch(e=>setError(errorMessage(e))).finally(()=>setBusy(false));
+      }).catch(e=>{
+        setError(errorMessage(e));
+        if(action==='FECHAR')void loadPendingTables().catch(failure=>setError(errorMessage(failure)));
+      }).finally(()=>setBusy(false));
   }
 
   function startAction(next:Action){
     setError('');setMessage('');setAction(next);
+    if(next==='FECHAR')void loadPendingTables().catch(e=>setError(errorMessage(e)));
   }
 
   function queueCards(tables:typeof accounts,payment:boolean){
@@ -124,7 +140,7 @@ export function CashDesk({db,rid,onTables}:{db:SupabaseClient;rid:string;onTable
     {turns&&<div className="cash-workspace">
       {!active&&<div className="cash-open-banner">
         <div><strong>Caixa fechado</strong><p>Abra um turno para registrar pagamentos.</p></div>
-        <button disabled={busy} onClick={()=>{setChosen('');startAction('ABRIR');}}>Abrir caixa</button>
+        {canOperate&&<button disabled={busy} onClick={()=>{setChosen('');startAction('ABRIR');}}>Abrir caixa</button>}
       </div>}
       <section className="cash-queue">
         <h2>Fila do caixa</h2>
@@ -146,12 +162,15 @@ export function CashDesk({db,rid,onTables}:{db:SupabaseClient;rid:string;onTable
             <div><dt>Total recebido</dt><dd>{detailsReady?currency(totalReceived):'—'}</dd></div>
             {turn.valor_contado!==null&&<div><dt>Dinheiro contado</dt><dd>{currency(turn.valor_contado)}</dd></div>}
           </dl>
+          {turn.passagem_turno&&<section><h3>Passagem de turno registrada</h3><p>{turn.passagem_turno.motivo}</p>
+            <ul>{turn.passagem_turno.mesas.map(table=><li key={table.comanda_id}>{table.mesa}</li>)}</ul>
+          </section>}
         </>}
         {turn?.fechado_em&&active&&<button className="ghost" onClick={()=>setChosen('')}>Voltar ao caixa atual</button>}
         {!turn&&<p className="cash-empty">Abra o caixa para começar a receber pagamentos.</p>}
         {turn&&!turn.fechado_em&&<div className="operation-actions">
-          <button className="ghost" disabled={busy} onClick={()=>startAction('SUPRIMENTO')}>Adicionar dinheiro</button>
-          <button className="ghost" disabled={busy} onClick={()=>startAction('SANGRIA')}>Retirar dinheiro</button>
+          {canOperate&&<><button className="ghost" disabled={busy} onClick={()=>startAction('SUPRIMENTO')}>Adicionar dinheiro</button>
+          <button className="ghost" disabled={busy} onClick={()=>startAction('SANGRIA')}>Retirar dinheiro</button></>}
           <button className="ghost" disabled={!detailsReady||busy} onClick={()=>startAction('FECHAR')}>Fechar turno</button>
         </div>}
       </section>
@@ -171,12 +190,25 @@ export function CashDesk({db,rid,onTables}:{db:SupabaseClient;rid:string;onTable
     {action&&<BottomSheet title={actionTitles[action]} onClose={()=>{if(!busy)setAction(undefined);}}>
       <form ref={focusForm} className="sheet-form" key={action} onSubmit={submit}>
         {error&&<p role="alert" className="notice">{error}</p>}
+        {action==='FECHAR'&&!pendingTables&&(error
+          ? <button type="button" className="ghost" onClick={()=>{setError('');void loadPendingTables().catch(e=>setError(errorMessage(e)));}}>Consultar mesas novamente</button>
+          : <p role="status">Consultando mesas pendentes…</p>)}
+        {action==='FECHAR'&&needsHandoff&&<>
+          <div className="notice"><strong>Comandas abertas</strong>
+            <ul>{pendingTables?.map(table=><li key={table.comanda_id}>{table.mesa}{table.em_producao?' · Produção ou entrega pendente':''}</li>)}</ul>
+            <p>{canAuthorizeHandoff?'Registre a passagem para fechar este turno e abrir o próximo na mesma operação.':'Peça ao gerente ou proprietário para registrar a passagem de turno.'}</p>
+          </div>
+          {canAuthorizeHandoff&&<>
+            <label>Motivo da passagem<input name="motivo" minLength={5} maxLength={240} required/></label>
+            <label>Fundo do próximo turno<input name="fundo" type="number" inputMode="decimal" min="0" step=".01" required/></label>
+          </>}
+        </>}
         {action==='FECHAR'&&<p>Dinheiro esperado na gaveta <strong>{currency(expected)}</strong>. Conte o dinheiro e digite o valor encontrado.</p>}
         <label>{action==='FECHAR'?'Dinheiro contado no caixa':action==='ABRIR'?'Fundo de abertura em reais':'Valor em reais'}
           <input name="valor" type="number" inputMode="decimal" min={action==='ABRIR'||action==='FECHAR'?0:.01} step=".01" defaultValue={action==='ABRIR'?0:undefined} required/>
         </label>
         {(action==='SANGRIA'||action==='SUPRIMENTO')&&<label>Motivo<input name="motivo" minLength={2} maxLength={240} required/></label>}
-        <div className="operation-actions"><button disabled={busy}><TextState text={busy?'Registrando…':actionTitles[action]}/></button><button type="button" className="ghost" disabled={busy} onClick={()=>setAction(undefined)}>Cancelar</button></div>
+        <div className="operation-actions"><button disabled={busy||(action==='FECHAR'&&!canClose)}><TextState text={busy?'Registrando…':action==='FECHAR'&&needsHandoff&&canAuthorizeHandoff?'Registrar passagem e abrir próximo turno':actionTitles[action]}/></button><button type="button" className="ghost" disabled={busy} onClick={()=>setAction(undefined)}>Cancelar</button></div>
       </form>
     </BottomSheet>}
   </div>;

@@ -49,6 +49,9 @@ declare
   proprietario text:='a1000000-0000-0000-0000-000000000008';
   via uuid:=gen_random_uuid();
   resumo jsonb;
+  turno uuid:='a9000000-0000-0000-0000-000000000001';
+  proximo uuid;
+  passagem jsonb;
 begin
   perform set_config('request.jwt.claim.sub',garcom,true);
   atendimento:=public.abrir_atendimento(mesa);
@@ -237,6 +240,37 @@ begin
   perform public.operar_comanda(atendimento,'CANCELAR_COMANDA',jsonb_build_object('motivo','Pedido removido a pedido do cliente'));
   if not exists(select 1 from public.atendimentos where id=atendimento and cancelado_em is not null and encerrado_em is not null) then
     raise exception 'Cancelamento da comanda não foi registrado';
+  end if;
+  perform set_config('request.jwt.claim.sub',garcom,true);
+  atendimento:=public.abrir_atendimento(mesa);
+  perform public.enviar_pedido(gen_random_uuid(),atendimento,jsonb_set(itens,'{0,id}',to_jsonb(gen_random_uuid())));
+  perform set_config('request.jwt.claim.sub',caixa,true);
+  if not (public.pendencias_fechamento_caixa()->0 @> jsonb_build_object('comanda_id',atendimento,'em_producao',true)) then
+    raise exception 'Mesa com produção pendente ficou fora do fechamento';
+  end if;
+  passagem:=jsonb_build_object('valor',20,'motivo','Troca de equipe no meio do atendimento',
+    'fundo_proximo_turno',10,'comandas_conferidas',jsonb_build_array(atendimento));
+  begin
+    perform public.operar_caixa(turno,'FECHAR',passagem);
+    raise exception 'Balcão fechou turno com comanda aberta';
+  exception when raise_exception then
+    if sqlerrm not like 'Há comandas abertas.%' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub',gerente,true);
+  begin
+    perform public.operar_caixa(turno,'FECHAR',passagem||'{"comandas_conferidas":[]}'::jsonb);
+    raise exception 'Gerente fechou turno com uma lista desatualizada';
+  exception when raise_exception then
+    if sqlerrm not like 'As comandas pendentes mudaram.%' then raise; end if;
+  end;
+  perform public.operar_caixa(turno,'FECHAR',passagem);
+  perform public.operar_caixa(turno,'FECHAR',passagem);
+  select (passagem_turno->>'proximo_caixa_id')::uuid into proximo from public.caixas
+    where id=turno and fechado_em is not null and fechado_por=auth.uid()
+      and passagem_turno->'mesas'->0->>'comanda_id'=atendimento::text;
+  if proximo is null or not exists(select 1 from public.caixas where id=proximo and fechado_em is null and abertura=10)
+    or not exists(select 1 from public.atendimentos where id=atendimento and encerrado_em is null) then
+    raise exception 'Passagem não abriu o sucessor ou perdeu a comanda';
   end if;
 end $$;
 rollback;
