@@ -20,7 +20,7 @@
 .presentation-actions a:first-child,.presentation-close a { background: var(--primary); color: var(--on-primary); border-radius: 999px; padding: .55rem 1.15rem; text-decoration: none; }
 .presentation-actions a:last-child { color: var(--primary-ink); }
 .presentation-flow .presentation-inner { padding-block: clamp(2.5rem,7vw,5rem); }
-.presentation-flow h2,.presentation-close h2 { font-size: clamp(1.8rem,4vw,3.4rem); line-height: 1.05; margin: 0 0 .7rem; }
+.presentation-flow h2,.presentation-close h2,.presentation-plans h2 { font-size: clamp(1.8rem,4vw,3.4rem); line-height: 1.05; margin: 0 0 .7rem; }
 .presentation-flow p { color: var(--muted); max-width: 58ch; }
 .presentation-demo { margin-top: 2rem; display: grid; grid-template-columns: minmax(0,1fr); border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); }
 .presentation-stages { display: grid; padding: .75rem; gap: .35rem; }
@@ -32,6 +32,16 @@
 .presentation-stage ul { padding: 0; margin: 1.3rem 0 0; list-style: none; }
 .presentation-stage li { display: flex; align-items: center; gap: .45rem; margin: .45rem 0; }
 .presentation-stage li svg { color: var(--primary); flex: none; }
+.presentation-plans > .presentation-inner {padding-block:clamp(2rem,6vw,4rem)}
+.presentation-plan-grid {display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));margin-top:1.25rem}
+.presentation-plan {display:grid;align-content:start;gap:.75rem;padding:clamp(1rem,3vw,1.8rem);margin:0}
+.presentation-plan h3,.presentation-plan p,.presentation-plan ul {margin:0}
+.presentation-plan h3 {font-size:clamp(1.35rem,3vw,2rem)}
+.presentation-plan .presentation-price {display:grid;gap:.15rem;padding-block:.7rem;border-block:1px solid var(--line)}
+.presentation-price strong {color:var(--primary-ink);font-size:1.2rem}
+.presentation-plan ul {list-style:none;display:grid;gap:.6rem;padding:0}
+.presentation-plan li {display:flex;align-items:flex-start;gap:.5rem}
+.presentation-plan li svg {flex:none;color:var(--primary-ink);margin-top:.22em}
 .foodlive-presentation .presentation-close { background: var(--surface-subtle); }
 .presentation-close .presentation-inner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .65rem; padding-block: 2rem; }
 .presentation-close h2 { margin: 0; }
@@ -69,7 +79,7 @@
   .presentation-stage { border-top: 0; border-inline-start: 1px solid var(--line); }
 }
 @media (max-width: 26rem) {
-  .presentation-header nav {width:100%;justify-content:space-between}
+  .presentation-header nav {width:100%;justify-content:space-between;column-gap:.4rem}
   .presentation-header nav a {display:inline-flex;align-items:center;min-height:44px}
   .presentation-actions {align-items:stretch;flex-direction:column}
   .presentation-actions a,.presentation-close a {justify-content:center}

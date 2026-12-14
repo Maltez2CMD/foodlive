@@ -3,6 +3,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    {"source":"/entrar","destination":"/index.html"},
     {"source":"/r/:slug","destination":"/index.html"},
     {"source":"/mesa/:token","destination":"/index.html"},
     {"source":"/plataforma","destination":"/index.html"},

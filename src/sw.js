@@ -36,13 +36,17 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil((async () => {
     const tabs = await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const operational = tabs.find(tab=>{
+      const url = new URL(tab.url);
+      return url.origin===self.location.origin &&
+        (/^\/(?:entrar|r\/[^/]+)\/?$/.test(url.pathname) || (url.pathname==='/'&&url.hash.startsWith('#/')));
+    });
     if(event.notification.data?.chamada){
-      const app=tabs.find(tab=>tab.url.startsWith(self.location.origin+'/')&&!new URL(tab.url).pathname.startsWith('/mesa/'));
-      if(app){app.postMessage({tipo:'ABRIR_CHAMADOS'});await app.focus();}
-      else await self.clients.openWindow('/#/notices');
+      if(operational){operational.postMessage({tipo:'ABRIR_CHAMADOS'});await operational.focus();}
+      else await self.clients.openWindow('/entrar#/notices');
       return;
     }
-    if (tabs.length) await tabs[0].focus();
-    else await self.clients.openWindow('/');
+    if (operational) await operational.focus();
+    else await self.clients.openWindow('/entrar');
   })());
 });

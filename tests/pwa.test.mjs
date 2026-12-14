@@ -4,9 +4,9 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const code=await readFile(new URL('../dist/sw.js',import.meta.url),'utf8');
-function setup() {
+function setup(tabs = []) {
   const handlers=new Map();
-  const purged=[], files=[], notifications=[];
+  const purged=[], files=[], notifications=[], opened=[];
   let version;
   const cache={addAll: entries=>files.push(...entries),match:path=>path==='/'?'FoodLive':undefined};
   vm.runInNewContext(code,{
@@ -14,12 +14,12 @@ function setup() {
     self:{
       location:{origin:'https://gastroflow.example'},
       addEventListener:(type,fn)=>handlers.set(type,fn),
-      clients:{claim(){}},
+      clients:{claim(){},matchAll:async()=>tabs,openWindow:async path=>opened.push(path)},
       registration:{showNotification:(title,options)=>notifications.push({title,options})},
     },
     caches:{open:async key=>{version=key;return cache;},keys:async()=>[version,'gastroflow-shell-antigo','outro-app'],delete:async key=>purged.push(key)},
   });
-  return {handlers,purged,files,notifications};
+  return {handlers,purged,files,notifications,opened};
 }
 test('instala a interface e limpa apenas caches antigos do FoodLive',async()=>{
   const {handlers,purged,files}=setup();
@@ -55,9 +55,20 @@ test('usa mensagem genérica quando o payload de push é inválido',async()=>{
 test('manifest é instalável e referencia ícones com dimensões corretas',async()=>{
   const manifest=JSON.parse(await readFile(new URL('../dist/manifest.webmanifest',import.meta.url),'utf8'));
   assert.equal(manifest.display,'standalone');
+  assert.equal(manifest.start_url,'/entrar');
   for(const icon of manifest.icons){
     const png=await readFile(new URL('../dist'+icon.src,import.meta.url));
     assert.equal(png.toString('ascii',1,4),'PNG');
     assert.equal(png.readUInt32BE(16)+'x'+png.readUInt32BE(20),icon.sizes);
   }
+});
+test('abre a área de trabalho ao tocar no chamado com a apresentação aberta',async()=>{
+  const {handlers,opened}=setup([{url:'https://gastroflow.example/'}]);
+  let job;
+  handlers.get('notificationclick')({
+    notification:{data:{chamada:true},close(){}},
+    waitUntil:value=>{job=value;},
+  });
+  await job;
+  assert.deepEqual(opened,['/entrar#/notices']);
 });

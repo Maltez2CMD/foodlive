@@ -14,6 +14,19 @@ const stages: { label: string; icon: IconName; title: string; description: strin
   {label:'Gestão',icon:'chart',title:'Acompanhe o serviço e as vendas.',description:'A administração acompanha a ocupação, consulta as vendas por período e mantém o cardápio e os acessos da equipe em dia.',details:['Painel da operação e vendas diárias','Cardápio e acesso por perfil']},
 ];
 
+const plans = [
+  {
+    name:'Cardápio QR',
+    description:'Para disponibilizar o cardápio nas mesas e facilitar a consulta pelo celular.',
+    features:['Cardápio digital com categorias, produtos e preços','QR por mesa para acessar o cardápio','Atualização de produtos e disponibilidade pelo painel'],
+  },
+  {
+    name:'FoodLive PDV',
+    description:'Para acompanhar o atendimento, do primeiro pedido ao fechamento do caixa.',
+    features:['Tudo do Cardápio QR','Comandas e pedidos pelo garçom ou pelo QR, com aprovação da equipe','Filas de cozinha e bar, com acompanhamento das entregas','Recebimentos, fechamento de caixa e relatórios de vendas'],
+  },
+];
+
 const gallery: CardItem[] = [
   {title:'Mesas abertas',icon:'tables',rows:['Mesas abertas','Mesas livres']},
   {title:'Cardápio',icon:'menu',rows:['Buscar produto','Categorias','Adicionar ao carrinho']},
@@ -36,12 +49,13 @@ export default function Presentation() {
   useEffect(()=>{
     document.title='FoodLive | Gestão de restaurantes, do salão ao caixa';
     document.querySelector('meta[name="description"]')?.setAttribute('content','Conheça o FoodLive. Gerencie mesas, pedidos, produção, comandas e caixa em um só lugar.');
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
   },[]);
   return <div className="foodlive-presentation">
     <a className="skip-link" href="#apresentacao">Pular para o conteúdo</a>
     <header className="presentation-header">
-      <a className="presentation-brand" href="/apresentacao"><img src="/foodlive-mark.svg" alt="" width="36" height="36"/>FoodLive</a>
-      <nav aria-label="Apresentação"><a href="#fluxo">Como funciona</a><ThemeButton theme={theme} toggle={toggleTheme}/><a className="presentation-login" href="/">Entrar</a></nav>
+      <a className="presentation-brand" href="/"><img src="/foodlive-mark.svg" alt="" width="36" height="36"/>FoodLive</a>
+      <nav aria-label="Apresentação"><a href="#fluxo">Como funciona</a><a href="#planos">Planos</a><ThemeButton theme={theme} toggle={toggleTheme}/><a className="presentation-login" href="/entrar">Entrar</a></nav>
     </header>
     <main id="apresentacao" tabIndex={-1}>
       <section className="presentation-hero" aria-labelledby="presentation-title">
@@ -49,7 +63,7 @@ export default function Presentation() {
           <p className="presentation-kicker">Gestão para restaurantes</p>
           <div className="presentation-intro"><h1 id="presentation-title">Do salão<br/>ao caixa.</h1>
             <div><p>Organize mesas, pedidos e comandas. Acompanhe o preparo e feche o caixa com a operação em um só lugar.</p>
-              <div className="presentation-actions"><a href="/">Acessar o FoodLive <Icon name="chevron"/></a><a href="#fluxo">Conhecer o fluxo</a></div>
+              <div className="presentation-actions"><a href="#planos">Conhecer os planos <Icon name="chevron"/></a><a href="#fluxo">Conhecer o fluxo</a></div>
             </div>
           </div>
         </div>
@@ -73,7 +87,18 @@ export default function Presentation() {
           </div>
         </div>
       </section>
-      <section className="presentation-close"><div className="presentation-inner"><h2>Já tem acesso?</h2><a href="/">Entrar no FoodLive <Icon name="chevron"/></a></div></section>
+      <section id="planos" className="presentation-plans" aria-labelledby="presentation-plans-title">
+        <div className="presentation-inner">
+          <h2 id="presentation-plans-title">Planos e preços</h2>
+          <div className="presentation-plan-grid">{plans.map(plan=><article key={plan.name} className="presentation-plan">
+            <h3>{plan.name}</h3>
+            <p>{plan.description}</p>
+            <p className="presentation-price">Mensalidade <strong>Sob consulta</strong></p>
+            <ul>{plan.features.map(feature=><li key={feature}><Icon name="check" size={16}/><span>{feature}</span></li>)}</ul>
+          </article>)}</div>
+        </div>
+      </section>
+      <section className="presentation-close"><div className="presentation-inner"><h2>Já tem acesso?</h2><a href="/entrar">Entrar no FoodLive <Icon name="chevron"/></a></div></section>
     </main>
     <footer><strong>FoodLive</strong><a href="/termos">Termos de uso</a><a href="/privacidade">Privacidade</a></footer>
   </div>;

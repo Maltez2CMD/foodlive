@@ -1,6 +1,6 @@
 ﻿# FoodLive
 
-Plataforma multiempresa de pedidos para restaurantes, com React, TypeScript e Supabase. A área pública fica em `/`, o acesso da equipe em `/r/<restaurante>` e o da plataforma em `/plataforma`.
+Plataforma multiempresa de pedidos para restaurantes, com React, TypeScript e Supabase. A apresentação e os planos ficam em `/`, o acesso do proprietário em `/entrar`, o da equipe em `/r/<restaurante>` e o da plataforma em `/plataforma`.
 
 ## Desenvolvimento
 

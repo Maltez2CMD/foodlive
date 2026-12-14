@@ -33,6 +33,14 @@ import './style.css';
 import './premium.css';
 import './login.css';
 
+if(location.pathname==='/'){
+  const query=new URLSearchParams(location.search);
+  const fragment=new URLSearchParams(location.hash.slice(1));
+  const legacyApp=location.hash.startsWith('#/');
+  const authReturn=['code','access_token','error','error_code'].some(key=>query.has(key)||fragment.has(key));
+  if(legacyApp||authReturn)history.replaceState(history.state,'','/entrar'+location.search+location.hash);
+}
+const publicPresentation=/^\/(?:apresentacao\/?)?$/.test(location.pathname);
 const qrToken=/^\/mesa\/([a-f0-9-]{36})\/?$/i.exec(location.pathname)?.[1];
 const QrMenu=lazy(()=>import('./QrMenu'));
 const QrAdmin=lazy(()=>import('./QrAdmin').then(module=>({default:module.QrAdmin})));
@@ -364,7 +372,7 @@ function App() {
       await load(data.session);
     }}/>;
     if(session&&!i)return <section className="formcard"><h1>Acesso ao FoodLive</h1><p>{access?.state==='PLANO_SEM_PDV'?'O restaurante está no plano Cardápio QR.':access?.state==='SUSPENSO'?'O restaurante está suspenso.':access?.state==='INATIVO'?'Seu acesso está inativo.':!navigator.onLine?'Conecte-se para validar a sessão.':!access?'Não foi possível validar o acesso. Tente novamente.':platform?'Use uma conta autorizada a acessar a plataforma.':'Solicite acesso ao administrador do FoodLive.'}</p></section>;
-    if(i&&wrongRoute)return <section><h1>Acesso restrito</h1><p>Use o endereço correspondente ao seu perfil.</p><a href={superAdmin?'/plataforma':'/'}>Abrir minha área</a></section>;
+    if(i&&wrongRoute)return <section><h1>Acesso restrito</h1><p>Use o endereço correspondente ao seu perfil.</p><a href={superAdmin?'/plataforma':'/entrar'}>Abrir minha área</a></section>;
     const showGallery = !platform && !teamSlug && (mode === 'home' || mode === 'login');
     const teamEntry=!!teamSlug&&mode==='team';
     return <div className={showGallery?'private-login private-login-gallery':teamEntry?'private-login team-entry':'private-login'}>
@@ -457,11 +465,11 @@ function App() {
         }}/></>:renderAccess()}
 
     </main>
-    {!(allowed&&i?.perfil==='GARCOM')&&!teamSlug&&<footer><strong>FoodLive</strong><a href="/apresentacao">Conheça o FoodLive</a><a href="/termos">Termos de uso</a><a href="/privacidade">Privacidade</a></footer>}
+    {!(allowed&&i?.perfil==='GARCOM')&&!teamSlug&&<footer><strong>FoodLive</strong><a href="/">Conheça o FoodLive</a><a href="/termos">Termos de uso</a><a href="/privacidade">Privacidade</a></footer>}
   </>;
 }
 createRoot(document.getElementById('root')!).render(<ViewRecovery>{
-  /^\/apresentacao\/?$/.test(location.pathname)
+  publicPresentation
     ? <Suspense fallback={<Skeleton label="Carregando a apresentação…"/>}><Presentation/></Suspense>
     : configuredClient?qrToken?<Suspense fallback={<Skeleton label="Carregando cardápio…"/>}><QrMenu db={configuredClient} token={qrToken}/></Suspense>:<App/>:<main><section className="formcard" role="alert"><h1>FoodLive indisponível</h1><p>O endereço do banco de dados ou a chave pública estão faltando na publicação.</p></section></main>
 }</ViewRecovery>,
