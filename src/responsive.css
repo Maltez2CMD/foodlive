@@ -67,7 +67,7 @@
 }
 @media screen and (width < 60rem) {
   body:has(.nav-open) {overflow:hidden}
-  .product-sidebar {min-height:0;max-height:100dvh;padding-bottom:max(1rem,env(safe-area-inset-bottom))}
+  .product-sidebar {align-self:stretch;min-height:0;max-height:100dvh;padding-bottom:max(1rem,env(safe-area-inset-bottom))}
   .product-toolbar .toolbar-actions {flex:none}
   .product-toolbar .shell-search {width:44px;justify-content:center}
   .product-toolbar .breadcrumbs {flex:1}

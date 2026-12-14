@@ -55,7 +55,7 @@ export default function Presentation() {
     <a className="skip-link" href="#apresentacao">Pular para o conteúdo</a>
     <header className="presentation-header">
       <a className="presentation-brand" href="/"><img src="/foodlive-mark.svg" alt="" width="36" height="36"/>FoodLive</a>
-      <nav aria-label="Apresentação"><a href="#fluxo">Como funciona</a><a href="#planos">Planos</a><ThemeButton theme={theme} toggle={toggleTheme}/><a className="presentation-login" href="/entrar">Entrar</a></nav>
+      <nav aria-label="Apresentação"><a href="#fluxo">Como funciona</a><a href="#planos">Planos</a><ThemeButton theme={theme} toggle={toggleTheme}/><a className="presentation-login" href="/entrar?login=1">Entrar</a></nav>
     </header>
     <main id="apresentacao" tabIndex={-1}>
       <section className="presentation-hero" aria-labelledby="presentation-title">
@@ -100,7 +100,7 @@ export default function Presentation() {
           </article>)}</div>
         </div>
       </section>
-      <section className="presentation-close"><div className="presentation-inner"><h2>Já tem acesso?</h2><a href="/entrar">Entrar no FoodLive <Icon name="chevron"/></a></div></section>
+      <section className="presentation-close"><div className="presentation-inner"><h2>Já tem acesso?</h2><a href="/entrar?login=1">Entrar no FoodLive <Icon name="chevron"/></a></div></section>
     </main>
     <footer><strong>FoodLive</strong><a href="/termos">Termos de uso</a><a href="/privacidade">Privacidade</a></footer>
   </div>;

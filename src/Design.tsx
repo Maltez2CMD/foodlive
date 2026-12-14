@@ -96,7 +96,7 @@ export function AppShell({name,identity,logo,items,active,select,theme,toggle,pr
         </button>)}
       </div>)}</nav>
     </aside>
-    {mobile&&<button type="button" className="nav-scrim" aria-hidden="true" tabIndex={-1} onClick={()=>setMobile(false)}/>}
+    {mobile&&<div className="nav-scrim" aria-hidden="true" onClick={()=>setMobile(false)}/>}
     <div className="shell-body" inert={mobile}>
       <header className="product-toolbar">
         <button className="icon-button desktop-toggle" type="button" aria-label={compact?'Expandir menu':'Recolher menu'} onClick={()=>{setCompact(!compact);localStorage.setItem('foodlive-sidebar',compact?'expanded':'compact');}}><Icon name="panel"/></button>

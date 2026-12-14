@@ -84,6 +84,16 @@ function LoginGallery() {
 }
 
 function App() {
+  const [loginRequested,setLoginRequested]=useState(()=>
+    location.pathname==='/entrar' && new URLSearchParams(location.search).get('login')==='1' && !location.hash
+  );
+  function finishLogin(){
+    if(!loginRequested)return;
+    const url=new URL(location.href);
+    url.searchParams.delete('login');
+    history.replaceState(history.state,'',url);
+    setLoginRequested(false);
+  }
   const [mode,setMode]=useState<Mode>(initial);
   const [access,setAccess]=useState<Access>();
   const [session,setSession]=useState<Session|null>(null);
@@ -262,6 +272,7 @@ function App() {
       }
       if(error)throw new Error(error.status&&error.status<500?'Confira o usuário e a senha.':'Não foi possível entrar. Verifique a conexão e tente novamente.');
       await load(data.session);
+      finishLogin();
     }
   }
   const i=access?.identity;
@@ -273,7 +284,8 @@ function App() {
   const canManageTeam=!basic&&managesTeam(i?.perfil,i?.pode_gerenciar_equipe);
   const wrongRoute=(platform&&i?.perfil!=='SUPER_ADMIN')||(teamSlug&&restaurant?.slug!==teamSlug);
   const superAdmin=i?.perfil==='SUPER_ADMIN';
-  const allowed=!!i&&!wrongRoute&&mode!=='reset'&&mode!=='terms'&&mode!=='privacy';
+  const chooseAccount=loginRequested&&!!session&&!!i&&mode!=='reset';
+  const allowed=!chooseAccount&&!!i&&!wrongRoute&&mode!=='reset'&&mode!=='terms'&&mode!=='privacy';
   const cash=i?.perfil==='CAIXA'||i?.perfil==='BALCAO';
   const canReceive=cash||owner;
   const cashWorkspace=['cash','orders','history','new-order'].includes(workspace)?workspace:'tables';
@@ -397,6 +409,17 @@ function App() {
       await load(data.session);
     }}/>;
     if(session&&!i)return <section className="formcard"><h1>Acesso ao FoodLive</h1><p>{access?.state==='PLANO_SEM_PDV'?'O restaurante está no plano Cardápio QR.':access?.state==='SUSPENSO'?'O restaurante está suspenso.':access?.state==='INATIVO'?'Seu acesso está inativo.':!navigator.onLine?'Conecte-se para validar a sessão.':!access?'Não foi possível validar o acesso. Tente novamente.':platform?'Use uma conta autorizada a acessar a plataforma.':'Solicite acesso ao administrador do FoodLive.'}</p></section>;
+    if(chooseAccount)return <div className="private-login">
+      <LoginGallery/>
+      <section className="formcard private-login-card">
+        <div className="login-heading"><span><Icon name="lock" size={16}/>Sessão ativa</span><h2>Entrar no FoodLive</h2></div>
+        <p>Você já está conectado como <strong>{profileName}</strong>{restaurant?.nome?' em '+restaurant.nome:''}.</p>
+        <button type="button" disabled={busy} onClick={finishLogin}>Continuar no painel</button>
+        <nav className="auth-nav" aria-label="Conta">
+          <button className="ghost" type="button" disabled={busy} onClick={()=>signOut('local')}><Icon name="people"/>Sair e entrar com outra conta</button>
+        </nav>
+      </section>
+    </div>;
     if(i&&wrongRoute)return <section><h1>Acesso restrito</h1><p>Use o endereço correspondente ao seu perfil.</p><a href={superAdmin?'/plataforma':'/entrar'}>Abrir minha área</a></section>;
     const teamEntry=!!teamSlug&&mode==='team';
     return <div className={teamEntry?'private-login team-entry':'private-login'}>
