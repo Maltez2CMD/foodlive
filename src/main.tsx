@@ -40,7 +40,7 @@ if(location.pathname==='/'){
   const authReturn=['code','access_token','error','error_code'].some(key=>query.has(key)||fragment.has(key));
   if(legacyApp||authReturn)history.replaceState(history.state,'','/entrar'+location.search+location.hash);
 }
-const publicPresentation=/^\/(?:apresentacao\/?)?$/.test(location.pathname);
+const isPresentation=()=>/^\/(?:apresentacao\/?)?$/.test(location.pathname);
 const qrToken=/^\/mesa\/([a-f0-9-]{36})\/?$/i.exec(location.pathname)?.[1];
 const QrMenu=lazy(()=>import('./QrMenu'));
 const QrAdmin=lazy(()=>import('./QrAdmin').then(module=>({default:module.QrAdmin})));
@@ -254,6 +254,7 @@ function App() {
   }
   async function auth(f:FormData) {
     if(loginCoolingDown&&mode!=='recover')return;
+    if(loginRequested&&!ready)throw new Error('Validando a sessão. Aguarde um instante e tente novamente.');
     const password=String(f.get('senha')??'');
     const login=val(f,'login').toLowerCase();
     const email=platform&&login.includes('@') ? login : mode==='team'
@@ -265,6 +266,10 @@ function App() {
       if(error&&(!error.status||error.status>=500))throw new Error('Não foi possível solicitar a recuperação. Tente novamente.');
       setMessage('Se a conta estiver cadastrada, você receberá o link de recuperação.');
     } else {
+      if(loginRequested&&session){
+        if(!window.confirm('Já há uma conta conectada. Sair dela neste dispositivo para iniciar outro acesso?'))return;
+        if(!await closeSession('local'))return;
+      }
       const {data,error}=await db.auth.signInWithPassword({email,password});
       if(error?.status===429){
         setLoginCoolingDown(true);
@@ -342,15 +347,19 @@ function App() {
   },[restaurant?.logo]);
   async function reload(){await load(session);}
 
-  function signOut(scope:'local'|'global'='local'){
-    void run(async()=>{
+  async function closeSession(scope:'local'|'global'){
       if(session&&i?.restaurante_id){
         const pending=await readLocal<unknown[]>(i.restaurante_id+'/'+session.user.id+'/fila').catch(()=>undefined);
-        if(pending?.length&&!window.confirm('Existem pedidos pendentes neste aparelho. Sair agora e descartar essa fila local?'))return;
+        if(pending?.length&&!window.confirm('Existem pedidos pendentes neste aparelho. Sair agora e descartar essa fila local?'))return false;
       }
       if(navigator.onLine&&'PushManager' in window)await configurePush(db,false).catch(()=>undefined);
       const {error}=await db.auth.signOut({scope});if(error)throw error;
-      setSession(null);setAccess(undefined);setWorkspace('overview');nav(initial);
+      setSession(null);setAccess(undefined);setWorkspace('overview');
+      return true;
+  }
+  function signOut(scope:'local'|'global'='local'){
+    void run(async()=>{
+      if(await closeSession(scope))nav(initial);
     });
   }
   function shareTeam(){
@@ -389,7 +398,7 @@ function App() {
   const primaryLogo=<a className="brand" href="/"><img src="/foodlive-mark.svg" alt=""/>Food<span>Live</span></a>;
 
   function renderAccess(){
-    if(!ready)return <Skeleton label="Validando acesso…"/>;
+    if(!ready&&!loginRequested)return <Skeleton label="Validando acesso…"/>;
     if(mode==='reset'&&session)return <section className="formcard auth-reset"><h1>{passwordSaved?'Validar acesso':'Nova senha'}</h1>{passwordSaved?
       <><p>A senha nova foi salva. Valide seu acesso para continuar.</p><button disabled={busy} onClick={()=>void run(confirmNewPassword)}>Validar acesso</button></>:<form onSubmit={e=>submit(e,async f=>{
       if(loginCoolingDown)return;
@@ -408,18 +417,7 @@ function App() {
       if(error)throw error;
       await load(data.session);
     }}/>;
-    if(session&&!i)return <section className="formcard"><h1>Acesso ao FoodLive</h1><p>{access?.state==='PLANO_SEM_PDV'?'O restaurante está no plano Cardápio QR.':access?.state==='SUSPENSO'?'O restaurante está suspenso.':access?.state==='INATIVO'?'Seu acesso está inativo.':!navigator.onLine?'Conecte-se para validar a sessão.':!access?'Não foi possível validar o acesso. Tente novamente.':platform?'Use uma conta autorizada a acessar a plataforma.':'Solicite acesso ao administrador do FoodLive.'}</p></section>;
-    if(chooseAccount)return <div className="private-login">
-      <LoginGallery/>
-      <section className="formcard private-login-card">
-        <div className="login-heading"><span><Icon name="lock" size={16}/>Sessão ativa</span><h2>Entrar no FoodLive</h2></div>
-        <p>Você já está conectado como <strong>{profileName}</strong>{restaurant?.nome?' em '+restaurant.nome:''}.</p>
-        <button type="button" disabled={busy} onClick={finishLogin}>Continuar no painel</button>
-        <nav className="auth-nav" aria-label="Conta">
-          <button className="ghost" type="button" disabled={busy} onClick={()=>signOut('local')}><Icon name="people"/>Sair e entrar com outra conta</button>
-        </nav>
-      </section>
-    </div>;
+    if(session&&!i&&!loginRequested)return <section className="formcard"><h1>Acesso ao FoodLive</h1><p>{access?.state==='PLANO_SEM_PDV'?'O restaurante está no plano Cardápio QR.':access?.state==='SUSPENSO'?'O restaurante está suspenso.':access?.state==='INATIVO'?'Seu acesso está inativo.':!navigator.onLine?'Conecte-se para validar a sessão.':!access?'Não foi possível validar o acesso. Tente novamente.':platform?'Use uma conta autorizada a acessar a plataforma.':'Solicite acesso ao administrador do FoodLive.'}</p></section>;
     if(i&&wrongRoute)return <section><h1>Acesso restrito</h1><p>Use o endereço correspondente ao seu perfil.</p><a href={superAdmin?'/plataforma':'/entrar'}>Abrir minha área</a></section>;
     const teamEntry=!!teamSlug&&mode==='team';
     return <div className={teamEntry?'private-login team-entry':'private-login'}>
@@ -433,6 +431,9 @@ function App() {
           {!platform&&mode!=='recover'&&mode!=='team'&&<button type="button" className="text-button recovery-link" onClick={()=>nav('recover')}>Esqueci minha senha</button>}
           <button disabled={busy||(loginCoolingDown&&mode!=='recover')}><TextState text={busy?'Processando…':mode==='recover'?'Enviar link':loginCoolingDown?'Aguarde para tentar de novo':'Entrar'}/></button>
         </form>
+        {chooseAccount&&<button type="button" className="ghost session-resume" disabled={busy} onClick={finishLogin}>
+          Continuar no painel como {profileName}
+        </button>}
         {!platform&&!teamEntry&&<nav className="auth-nav" aria-label="Tipo de acesso">
           {mode!=='login'&&mode!=='home'&&<button className="text-button" onClick={()=>nav('login')}>{mode==='recover'?'Voltar ao login':'Acesso do proprietário'}</button>}
           {mode!=='team'&&mode!=='recover'&&<button className="text-button" onClick={()=>nav('team')}><Icon name="people"/>Acesso da equipe<Icon name="chevron" size={16}/></button>}
@@ -505,14 +506,21 @@ function App() {
     {!(allowed&&i?.perfil==='GARCOM')&&!teamSlug&&<footer><strong>FoodLive</strong><a href="/">Conheça o FoodLive</a><a href="/termos">Termos de uso</a><a href="/privacidade">Privacidade</a></footer>}
   </>;
 }
-createRoot(document.getElementById('root')!).render(<ViewRecovery>{
-  publicPresentation
-    ? <Suspense fallback={<Skeleton label="Carregando a apresentação…"/>}><Presentation/></Suspense>
-    : configuredClient?qrToken?<Suspense fallback={<Skeleton label="Carregando cardápio…"/>}><QrMenu db={configuredClient} token={qrToken}/></Suspense>:<App/>:<main><section className="formcard" role="alert"><h1>FoodLive indisponível</h1><p>O endereço do banco de dados ou a chave pública estão faltando na publicação.</p></section></main>
-}</ViewRecovery>,
-);
+function Site(){
+  const [presentation,setPresentation]=useState(isPresentation);
+  useEffect(()=>{
+    const restore=()=>setPresentation(isPresentation());
+    window.addEventListener('popstate',restore);
+    return ()=>window.removeEventListener('popstate',restore);
+  },[]);
+  function openLogin(){
+    history.pushState(null,'','/entrar?login=1');
+    window.scrollTo({top:0,behavior:'instant'});
+    setPresentation(false);
+  }
+  return presentation
+    ? <Suspense fallback={<Skeleton label="Carregando a apresentação…"/>}><Presentation onLogin={openLogin}/></Suspense>
+    : configuredClient?qrToken?<Suspense fallback={<Skeleton label="Carregando cardápio…"/>}><QrMenu db={configuredClient} token={qrToken}/></Suspense>:<App/>:<main><section className="formcard" role="alert"><h1>FoodLive indisponível</h1><p>O endereço do banco de dados ou a chave pública estão faltando na publicação.</p></section></main>;
+}
 
-
-
-
-
+createRoot(document.getElementById('root')!).render(<ViewRecovery><Site/></ViewRecovery>);

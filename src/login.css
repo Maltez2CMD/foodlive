@@ -101,3 +101,5 @@ main:has(> .private-login) {
   .private-login .private-login-hero {display:none}
   .private-login {grid-template-columns:1fr;min-height:0;max-width:34rem}
 }
+
+.private-login-card .session-resume {margin-top:.8rem;overflow-wrap:anywhere;min-height:46px}
