@@ -88,7 +88,7 @@
 @media (min-width:70rem) {
   .order-catalog[data-layout='cards'] {grid-template-columns:repeat(4,minmax(0,1fr))}
 }
-@media (min-width:48.01rem) {
+@media (min-width:60rem) {
   .product-shell .order-entry-footer {inset-inline-start:var(--side)}
 }
 

@@ -68,7 +68,7 @@ export function DailySales({db,rid,timezone}:{db:SupabaseClient;rid:string;timez
             <thead><tr><th scope="col">Dia</th><th scope="col">Pedidos com entregas</th><th scope="col">Unidades</th><th scope="col">Consumo lançado</th><th scope="col">Recebido</th></tr></thead>
             <tbody>{[...rows].reverse().map(row=><tr key={row.dia}>
               <th scope="row"><time dateTime={row.dia}>{calendarDate(row.dia)}</time>{row.dia===today&&<span className="order-tag">Em andamento</span>}</th>
-              <td>{row.pedidos}</td><td>{row.unidades}</td><td><strong>{saleMoney.format(row.total)}</strong></td><td>{payments?saleMoney.format(payments.find(receipt=>receipt.dia===row.dia)?.total??0):'—'}</td>
+              <td data-label="Pedidos com entregas">{row.pedidos}</td><td data-label="Unidades">{row.unidades}</td><td data-label="Consumo lançado"><strong>{saleMoney.format(row.total)}</strong></td><td data-label="Recebido">{payments?saleMoney.format(payments.find(receipt=>receipt.dia===row.dia)?.total??0):'—'}</td>
             </tr>)}</tbody>
           </table></div>
           <p>O consumo usa os preços registrados no pedido. Os recebimentos são contabilizados na data de pagamento.</p>

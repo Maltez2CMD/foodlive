@@ -205,7 +205,7 @@ export default function QrMenu({db,token}:{db:SupabaseClient;token:string}) {
         {statuses.length>0&&<details className="qr-history"><summary>Minhas solicitações</summary>
           <ul>{statuses.map(status=><li key={status.id}><strong>{labels[status.situacao]}</strong> · {new Date(status.criado_em).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</li>)}</ul>
         </details>}
-        {(canOrder||cart.length>0||attempt)&&<div className="order-entry-footer"><div className="order-entry-footer-inner">
+        {(cart.length>0||attempt)&&<div className="order-entry-footer"><div className="order-entry-footer-inner">
           <div className="order-entry-subtotal" aria-live="polite"><div><span>{count} {count===1?'item selecionado':'itens selecionados'}</span><strong>{currency(total)}</strong></div><Icon name="cart" size={24}/></div>
           <button type="button" aria-haspopup="dialog" disabled={!count&&!attempt} onClick={()=>{setReview(true);setMessage('');}}>Revisar pedido <Icon name="chevron"/></button>
         </div></div>}

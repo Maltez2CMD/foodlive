@@ -60,16 +60,18 @@ export default function Presentation() {
     <main id="apresentacao" tabIndex={-1}>
       <section className="presentation-hero" aria-labelledby="presentation-title">
         <div className="presentation-inner">
-          <p className="presentation-kicker">Gestão para restaurantes</p>
-          <div className="presentation-intro"><h1 id="presentation-title">Do salão<br/>ao caixa.</h1>
+          <div className="presentation-copy"><p className="presentation-kicker">Gestão para restaurantes</p>
+          <div className="presentation-intro"><h1 id="presentation-title">Do salão<br/>ao caixa<span>.</span></h1>
             <div><p>Organize mesas, pedidos e comandas. Acompanhe o preparo e feche o caixa com a operação em um só lugar.</p>
               <div className="presentation-actions"><a href="#planos">Conhecer os planos <Icon name="chevron"/></a><a href="#fluxo">Conhecer o fluxo</a></div>
             </div>
           </div>
+          </div>
+          <img className="presentation-dish" src="/login-carousel/6.jpg" alt="Massa ao pesto com tomates" width="420" height="560"/>
         </div>
       </section>
       <section className="presentation-gallery" aria-labelledby="presentation-gallery-title"><div className="presentation-inner">
-        <div className="presentation-gallery-heading"><h2 id="presentation-gallery-title">A operação em sete áreas</h2><p>Prévia ilustrativa dos módulos do FoodLive.</p></div>
+        <div className="presentation-gallery-heading"><h2 id="presentation-gallery-title">A operação em sete áreas</h2><p>Use as setas para explorar os módulos.</p></div>
         <div className="presentation-scroll-frame"><CardFanCarousel cards={gallery} label="Prévia dos módulos do FoodLive"/></div>
       </div></section>
       <section id="fluxo" className="presentation-flow" aria-labelledby="presentation-flow-title">
@@ -81,8 +83,8 @@ export default function Presentation() {
               {stages.map((stage,index)=><button key={stage.label} type="button" aria-pressed={index===selected} aria-controls="presentation-stage" onClick={()=>setSelected(index)}><Icon name={stage.icon}/>{stage.label}<Icon name="chevron" size={16}/></button>)}
             </SlidingTabs>
             <div id="presentation-stage" className="presentation-stage" aria-live="polite">
-              <h3>{active.title}</h3><p>{active.description}</p>
-              <ul>{active.details.map(detail=><li key={detail}><Icon name="check" size={16}/>{detail}</li>)}</ul>
+              <div key={selected} className="stage-copy"><h3>{active.title}</h3><p>{active.description}</p>
+              <ul>{active.details.map(detail=><li key={detail}><Icon name="check" size={16}/>{detail}</li>)}</ul></div>
             </div>
           </div>
         </div>

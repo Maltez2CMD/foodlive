@@ -1,73 +1,103 @@
-.private-login.private-login-gallery {
-  grid-template-columns: minmax(0, 1fr);
-  border: 1px solid var(--line);
-  border-radius: 1.25rem;
-  box-shadow: 0 .5rem 2rem #0001;
-  font-family: Inter, system-ui, sans-serif;
+#root:has(> main .private-login) {
+  display:flex;
+  flex-direction:column;
 }
-
+main:has(> .private-login) {
+  margin-block:auto;
+  padding-block:clamp(1rem,4vh,3rem);
+}
+.private-login {
+  grid-template-columns:minmax(0,1.13fr) minmax(0,1fr);
+  margin-block:0;
+  max-width:70rem;
+  min-height:clamp(35rem,68dvh,44rem);
+  border-radius:1.6rem;
+  box-shadow:0 18px 52px #30151c12,0 2px 6px #30151c05;
+}
 .private-login .private-login-hero {
-  padding: clamp(1.25rem, 4vw, 3rem);
-  border-top: 4px solid var(--primary);
-  background: linear-gradient(155deg, var(--primary-light), var(--surface-subtle) 68%);
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  align-content:end;
+  padding:clamp(1.5rem,3.8vw,3.4rem);
+  background:#351f19;
+  color:white;
 }
-
-.private-login-hero h1.login-wordmark {
-  max-width: none;
-  margin: 0 0 .55rem;
-  font: 700 clamp(2.85rem, 7vw, 5.4rem)/1 var(--font-display);
-  letter-spacing: -.07em;
-  white-space: nowrap;
-  color: var(--foreground);
+.private-login-hero::before,.private-login-hero .login-photo {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  border-radius:0;
+  object-fit:cover;
+  z-index:-2;
 }
-
-.login-wordmark > span > span { display: inline-block; }
-.login-wordmark > span > span:nth-child(n+5) { color: var(--primary-ink); }
-
-@media (prefers-reduced-motion: no-preference) {
-  .login-wordmark-enter > span > span {
-    animation: login-letter-in 380ms cubic-bezier(.22, 1, .36, 1) both;
-    animation-delay: calc(var(--letter-index) * 65ms);
-  }
-  @keyframes login-letter-in {
-    from { opacity: 0; translate: 0 .24em; }
-    to { opacity: 1; translate: 0 0; }
-  }
+.private-login-hero::before {
+  content:"";
+  z-index:-1;
+  background:linear-gradient(180deg,#180a0505 5%,#170b0855 32%,#160908cd 74%,#100606e0);
 }
-
-.private-login .private-login-hero p:first-of-type {
-  color: var(--muted);
-  font-size: 1rem;
-  font-weight: 500;
-  letter-spacing: -.01em;
+.login-caption h1 {
+  font:700 clamp(3.4rem,6vw,5.8rem)/.96 var(--font-display);
+  margin:0;
+  letter-spacing:-.06em;
 }
-
-.private-login-gallery .private-login-card {
-  background: var(--surface);
-  color: var(--foreground);
+.login-caption h1 span {color:#ff7887}
+.login-caption p {margin:1rem 0 0;color:#fff;font-size:1.07rem;max-width:32ch}
+.photo-controls {display:flex;gap:.55rem;align-items:center;margin-top:2rem}
+.photo-controls button {
+  display:grid;
+  place-items:center;
+  width:44px;
+  padding:0;
+  border-radius:50%;
+  background:#22141066;
+  border:1px solid #fff9;
+  box-shadow:none;
 }
-
-.private-login-gallery .login-heading h2 { font-weight: 700; }
-.private-login-gallery .private-login-card > p { color: var(--muted); }
-.private-login-gallery .private-login-card :is(input, label) { color: var(--foreground); }
-.private-login-gallery .private-login-card input { border-radius: .9rem; }
-.private-login-gallery .private-login-card .text-button { color: var(--primary-ink); }
-.private-login-gallery .private-login-card form > button:last-child {
-  border-radius: 100vmax;
-  background: var(--primary);
-  color: var(--on-primary);
+.photo-controls button:hover:not(:disabled) {background:#ffffff40}
+.photo-controls button:focus-visible {outline:3px solid white}
+.photo-controls button:first-child svg {rotate:180deg}
+.photo-controls > span {margin-left:auto;font-size:.85rem;font-variant-numeric:tabular-nums;letter-spacing:.1em}
+.photo-description {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.private-login .private-login-card {padding:clamp(1.6rem,4.6vw,4.25rem);min-width:0}
+.login-heading > span {font-size:.76rem;letter-spacing:.08em;text-transform:uppercase;font-weight:700}
+.private-login-card h2 {font-size:clamp(1.7rem,2.65vw,2.45rem);letter-spacing:-.045em}
+.private-login-card label {font-size:.92rem;gap:.36rem}
+.private-login-card input {min-height:48px;border-color:color-mix(in srgb,var(--muted) 42%,var(--surface));font-size:1rem;border-radius:.72rem}
+.private-login-card form {gap:1.1rem}
+.private-login-card .recovery-link {justify-self:end;margin-block:-.85rem;padding-inline:0;color:var(--primary-ink)}
+.private-login-card form > button:last-child {min-height:49px;font-size:1rem}
+.private-login-card .auth-nav button {
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:.6rem;
+  color:var(--foreground);
+  border:1px solid var(--line);
+  border-radius:var(--button-radius);
+  min-height:48px;
 }
-.private-login-gallery .private-login-card form > button:last-child:hover { background: var(--primary-hover); }
-.private-login-gallery .private-login-card :is(input, button):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-
-@media (min-width: 48rem) {
-  .private-login.private-login-gallery { grid-template-columns: minmax(0, 1.13fr) minmax(0, 1fr); }
+.private-login-card .auth-nav button:hover {background:var(--surface-subtle);text-decoration:none}
+.private-login.team-entry {min-height:0;grid-template-columns:minmax(0,1fr);max-width:28rem}
+.team-entry .private-login-card {padding:clamp(1.15rem,5vw,2rem)}
+@media(max-width:47.99rem) {
+  main:has(> .private-login) {padding-block:.8rem}
+  .private-login {grid-template-columns:minmax(0,1fr);max-width:32rem;min-height:0;border-radius:1.15rem}
+  .private-login .private-login-hero {display:flex;align-items:end;justify-content:space-between;padding:1.2rem;min-height:clamp(7rem,18dvh,11rem)}
+  .private-login-hero::before {background:linear-gradient(70deg,#120605cf,#13070444)}
+  .login-caption h1 {font-size:clamp(2rem,8vw,3rem)}
+  .login-caption p,.photo-controls > span {display:none}
+  .photo-controls {margin:0;gap:.35rem}
+  .private-login .private-login-card {padding:clamp(1rem,5vw,1.6rem)}
+  .private-login-card > p {font-size:.91rem;margin-bottom:1rem}
+  .login-heading > span {margin-bottom:.35rem}
+  .private-login-card form {gap:.85rem}
+  .private-login-card .recovery-link {margin-block:-.65rem}
+  .private-login-card .auth-nav {margin-top:.7rem}
 }
-.private-login.team-entry {min-height:0;grid-template-columns:minmax(0,1fr);max-width:27rem;margin-block:clamp(1rem,6vw,3rem);}
-.team-entry .private-login-card {padding:clamp(1.15rem,5vw,2rem);}
-.team-entry .private-login-card p {margin-bottom:1rem;color:var(--muted);}
-@media (max-width:30rem) {
-  .private-login .private-login-hero,.private-login .private-login-card {padding:clamp(.85rem,4vw,1.25rem)}
-  .private-login-hero h1.login-wordmark {font-size:clamp(2.4rem,12vw,3.6rem)}
-  .private-login .auth-nav button {min-height:44px;text-align:start}
+@media(max-height:32rem) {
+  .private-login .private-login-hero {display:none}
+  .private-login {grid-template-columns:1fr;min-height:0;max-width:34rem}
 }

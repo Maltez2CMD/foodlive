@@ -1,6 +1,6 @@
 .foodlive-presentation { background: var(--background); color: var(--foreground); min-height: 100dvh; }
 .foodlive-presentation :is(header, main, section) { margin: 0; max-width: none; border: 0; border-radius: 0; box-shadow: none; }
-.foodlive-presentation main { padding: 0; }
+.foodlive-presentation main { width:100%; padding:0; }
 .foodlive-presentation section { padding: 0; }
 .foodlive-presentation :is(h1,h2,h3) { font-family: var(--font-display); }
 .foodlive-presentation :is(a,button):focus-visible { outline: 2px solid currentColor; outline-offset: 5px; }
@@ -83,4 +83,56 @@
   .presentation-header nav a {display:inline-flex;align-items:center;min-height:44px}
   .presentation-actions {align-items:stretch;flex-direction:column}
   .presentation-actions a,.presentation-close a {justify-content:center}
+}
+
+.foodlive-presentation .presentation-hero {background:var(--background)}
+.presentation-hero .presentation-inner {
+  display:grid;
+  gap:clamp(1.25rem,5vw,5rem);
+  align-items:center;
+  padding-block:clamp(2rem,5vw,4rem);
+}
+.presentation-copy {min-width:0}
+.presentation-hero .presentation-intro {grid-template-columns:1fr;gap:1.5rem}
+.presentation-hero h1 {font-size:clamp(3.6rem,8.5vw,7.5rem)}
+.presentation-hero h1 span,.presentation-header nav a,.presentation-hero .presentation-kicker {color:var(--primary-ink)}
+.presentation-hero .presentation-kicker {font-size:.82rem;letter-spacing:.09em;text-transform:uppercase}
+.presentation-dish {width:100%;height:clamp(12rem,45vw,34rem);object-fit:cover;border-radius:1.75rem}
+.presentation-header nav .presentation-login,.presentation-actions a:first-child,.presentation-close a {
+  background:var(--primary);color:white;border:0;border-radius:var(--button-radius);padding-inline:1.3rem;min-height:46px;
+  display:inline-flex;align-items:center;justify-content:center;box-shadow:var(--shadow-action);
+}
+.presentation-header .presentation-login:hover,.presentation-actions a:first-child:hover,.presentation-close a:hover {background:var(--primary-hover)}
+.presentation-gallery-heading {text-align:center}
+.presentation-gallery-heading p {margin-inline:auto}
+.presentation-gallery .card-fan-card {width:clamp(8rem,35cqw,15rem)}
+.presentation-gallery .card-fan-stage {min-height:clamp(14rem,52cqw,24rem)}
+.presentation-gallery .card-fan-image {border:1px solid var(--line);background:var(--surface-subtle)}
+.presentation-gallery .card-fan-card[aria-hidden="false"] .card-fan-image {background:var(--primary);color:white;border-color:transparent}
+.presentation-gallery .card-fan-card[aria-hidden="false"] .presentation-preview {color:white}
+.presentation-preview {padding:clamp(.7rem,3cqw,1.3rem);font-size:clamp(.96rem,3cqw,1.4rem)}
+.presentation-preview li {font-size:.8em;border-color:color-mix(in srgb,currentColor 30%,transparent)}
+.presentation-gallery .card-fan-controls button {width:44px;height:44px}
+@media (min-width:44rem) {
+  .presentation-hero .presentation-inner {grid-template-columns:1.1fr 1fr}
+}
+@media (max-width:32rem) {
+  .presentation-header nav {width:auto}
+  .presentation-header nav a:first-child {display:none}
+  .presentation-header nav .presentation-login {padding-inline:.9rem}
+  .presentation-actions {gap:.25rem}
+  .presentation-hero .presentation-intro {gap:1rem}
+  .presentation-hero .presentation-inner {padding-block:1.4rem}
+  .presentation-gallery .card-fan-card[aria-hidden="true"] .presentation-preview {visibility:hidden}
+}
+
+.presentation-plan {background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.presentation-price strong {color:var(--primary-ink);font:700 1.65rem var(--font-display)}
+.presentation-plan h3 {letter-spacing:-.04em}
+@media (max-width:23rem) {
+  .presentation-header nav a[href="#planos"] {display:none}
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+  .presentation-plan {transition:translate .2s,box-shadow .2s}
+  .presentation-plan:hover {translate:0 -3px;box-shadow:var(--shadow-raised)}
 }

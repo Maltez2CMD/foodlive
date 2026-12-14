@@ -683,7 +683,7 @@ export default function Operation({db, actor, delay,initialView,kitchenMode=fals
                 </article>;
               })}
             </div>
-            <div className="order-entry-footer">
+            <div className="order-entry-footer" hidden={!cartCount}>
               <div className="order-entry-footer-inner">
                 <div className="order-entry-subtotal" aria-live="polite"><div><span>{cartCount} {cartCount===1?'item selecionado':'itens selecionados'}</span><strong>{money.format(cartTotal)}</strong></div><Icon name="cart" size={24}/></div>
                 <button type="button" aria-haspopup="dialog" disabled={!cartCount||busy} onClick={()=>{setMessage('');setSheet('cart');}}>Revisar pedido <Icon name="chevron"/></button>

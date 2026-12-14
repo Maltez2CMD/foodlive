@@ -1,6 +1,6 @@
 import { SlidingTabs, TextState } from './Motion';
 ﻿import { useEffect, useState } from 'react';
-import type { CSSProperties, FormEvent } from 'react';
+import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
 import type { Session } from '@supabase/supabase-js';
@@ -27,11 +27,11 @@ import { AccessManagement } from './AccessManagement';
 import { RoleGuide } from './RoleGuide';
 import { ViewRecovery } from './ViewRecovery';
 import { useTheme } from './useTheme';
-import CardFanCarousel from './components/ui/card-fan-carousel';
 import { watchChanges } from './realtime';
 import './style.css';
 import './premium.css';
 import './login.css';
+import './responsive.css';
 
 if(location.pathname==='/'){
   const query=new URLSearchParams(location.search);
@@ -65,6 +65,24 @@ const loginGallery = [
 const val = (f: FormData,key: string) => String(f.get(key)??'').trim();
 const messageOf = (error: unknown) => error && typeof error==='object' && 'message' in error ? String(error.message) : String(error);
 
+function LoginGallery() {
+  const [slide,setSlide]=useState(0);
+  const count=loginGallery.length;
+  const photo=loginGallery[(slide+3)%count];
+  return <section className="private-login-hero" aria-label="Galeria do restaurante" aria-roledescription="carrossel">
+    <img key={slide} className="login-photo" src={photo.imgUrl} alt={photo.alt}/>
+    <div className="login-caption">
+      <h1>Do salão<br/>ao caixa<span>.</span></h1>
+      <p>Mesas, pedidos e pagamentos em um só lugar.</p>
+    </div>
+    <div className="photo-controls">
+      <button type="button" aria-label="Imagem anterior" onClick={()=>setSlide((slide+count-1)%count)}><Icon name="chevron"/></button>
+      <button type="button" aria-label="Próxima imagem" onClick={()=>setSlide((slide+1)%count)}><Icon name="chevron"/></button>
+      <span aria-live="polite" aria-atomic="true"><span className="photo-description">{photo.alt}, </span>{String(slide+1).padStart(2,'0')} / {String(count).padStart(2,'0')}</span>
+    </div>
+  </section>;
+}
+
 function App() {
   const [mode,setMode]=useState<Mode>(initial);
   const [access,setAccess]=useState<Access>();
@@ -85,6 +103,13 @@ function App() {
   const [message,setMessage]=useState('');
   const workspaceFromHash=()=>location.hash.startsWith('#/')&&location.hash!=='#/notices'?location.hash.slice(2):platform?'platform-overview':'overview';
   const [workspaceState,setWorkspace]=useState(workspaceFromHash);
+  const workspaceMain=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    const main=workspaceMain.current;
+    if(!main?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const transition=main.animate([{opacity:.45},{opacity:1}],{duration:190,easing:'ease-out'});
+    return ()=>transition.cancel();
+  },[workspaceState]);
   const [selectedTable,setSelectedTable]=useState('');
   const [settingsView,setSettingsView]=useState<'dados'|'assistente'|'fiscal'>('dados');
   function navigate(id:string){
@@ -349,7 +374,7 @@ function App() {
   const alert=message&&<p role="status" className="notice app-feedback">{message}</p>;
   const operationView=workspace==='history'?'Histórico':workspace==='orders'||workspace==='kitchen'?'Fila':'Mesas';
   const operated=!!restaurant&&!!i&&(!(manager||cash)||['orders','kitchen','new-order'].includes(workspace));
-  const primaryLogo=<a className="brand" href="/"><img src="/icon-192.png" alt=""/>Food<span>Live</span></a>;
+  const primaryLogo=<a className="brand" href="/"><img src="/foodlive-mark.svg" alt=""/>Food<span>Live</span></a>;
 
   function renderAccess(){
     if(!ready)return <Skeleton label="Validando acesso…"/>;
@@ -373,32 +398,21 @@ function App() {
     }}/>;
     if(session&&!i)return <section className="formcard"><h1>Acesso ao FoodLive</h1><p>{access?.state==='PLANO_SEM_PDV'?'O restaurante está no plano Cardápio QR.':access?.state==='SUSPENSO'?'O restaurante está suspenso.':access?.state==='INATIVO'?'Seu acesso está inativo.':!navigator.onLine?'Conecte-se para validar a sessão.':!access?'Não foi possível validar o acesso. Tente novamente.':platform?'Use uma conta autorizada a acessar a plataforma.':'Solicite acesso ao administrador do FoodLive.'}</p></section>;
     if(i&&wrongRoute)return <section><h1>Acesso restrito</h1><p>Use o endereço correspondente ao seu perfil.</p><a href={superAdmin?'/plataforma':'/entrar'}>Abrir minha área</a></section>;
-    const showGallery = !platform && !teamSlug && (mode === 'home' || mode === 'login');
     const teamEntry=!!teamSlug&&mode==='team';
-    return <div className={showGallery?'private-login private-login-gallery':teamEntry?'private-login team-entry':'private-login'}>
-      {!teamEntry&&<section className="private-login-hero">
-        <h1 className={showGallery?'login-wordmark login-wordmark-enter':'login-wordmark'} aria-label="FoodLive">
-          <span aria-hidden="true">{Array.from('FoodLive', (letter, index)=><span key={index} style={{'--letter-index':index} as CSSProperties}>{letter}</span>)}</span>
-        </h1>
-        <p>Mesas, pedidos, produção e caixa em um só lugar.</p>
-        {showGallery ? <CardFanCarousel cards={loginGallery} /> : <div className="login-workflow" aria-label="Fluxo de operação">
-          <span><Icon name="tables"/>Mesa</span><Icon name="chevron" size={14}/>
-          <span><Icon name="orders"/>Pedido</span><Icon name="chevron" size={14}/>
-          <span><Icon name="check"/>Entrega</span>
-        </div>}
-      </section>}
+    return <div className={teamEntry?'private-login team-entry':'private-login'}>
+      {!teamEntry&&<LoginGallery/>}
       <section className="formcard private-login-card">
-        <div className="login-heading">{!teamEntry&&<span><Icon name="lock" size={16}/>Acesso privado</span>}<h2>{mode==='recover'?'Recupere sua senha':platform?'Painel do administrador':mode==='team'?'Acesso da equipe':'Acesso ao FoodLive'}</h2></div>
-        <p>{teamEntry?teamSlug:mode==='recover'?'Informe o e-mail cadastrado.':'Use a conta fornecida pelo administrador.'}</p>
+        <div key={mode} className="login-heading">{!teamEntry&&<span><Icon name="lock" size={16}/>Acesso privado</span>}<h2>{mode==='recover'?'Recupere sua senha':platform?'Painel do administrador':mode==='team'?'Acesso da equipe':'Entrar no FoodLive'}</h2></div>
+        <p>{teamEntry?teamSlug:mode==='recover'?'Informe o e-mail cadastrado.':mode==='team'||platform?'Use a conta fornecida pelo administrador.':'Use seu e-mail e senha para acessar o painel.'}</p>
         <form onSubmit={e=>submit(e,auth)}>
-          {mode==='team'?<>{!platform&&!teamSlug&&<label>Restaurante<input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" required/></label>}<label>{platform?'Usuário ou e-mail do Super-admin':'Usuário'}<input name="login" required autoComplete="username" autoCapitalize="none" spellCheck={false}/></label></>:<label>E-mail<input name="email" type="email" required autoComplete="email"/></label>}
+          {mode==='team'?<>{!platform&&!teamSlug&&<label>Restaurante<input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" required/></label>}<label>{platform?'Usuário ou e-mail do Super-admin':'Usuário'}<input name="login" required autoComplete="username" autoCapitalize="none" spellCheck={false}/></label></>:<label>E-mail<input name="email" type="email" placeholder="voce@restaurante.com" required autoComplete="email"/></label>}
           {mode!=='recover'&&<label>Senha<PasswordInput/></label>}
           {!platform&&mode!=='recover'&&mode!=='team'&&<button type="button" className="text-button recovery-link" onClick={()=>nav('recover')}>Esqueci minha senha</button>}
           <button disabled={busy||(loginCoolingDown&&mode!=='recover')}><TextState text={busy?'Processando…':mode==='recover'?'Enviar link':loginCoolingDown?'Aguarde para tentar de novo':'Entrar'}/></button>
         </form>
         {!platform&&!teamEntry&&<nav className="auth-nav" aria-label="Tipo de acesso">
           {mode!=='login'&&mode!=='home'&&<button className="text-button" onClick={()=>nav('login')}>{mode==='recover'?'Voltar ao login':'Acesso do proprietário'}</button>}
-          {mode!=='team'&&mode!=='recover'&&<button className="text-button" onClick={()=>nav('team')}>Acesso da equipe</button>}
+          {mode!=='team'&&mode!=='recover'&&<button className="text-button" onClick={()=>nav('team')}><Icon name="people"/>Acesso da equipe<Icon name="chevron" size={16}/></button>}
         </nav>}
       </section>
     </div>;
@@ -407,7 +421,7 @@ function App() {
   if(allowed&&(superAdmin||manager||cash)){
     return <><a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
       <AppShell name={restaurant?.nome??'FoodLive'} identity={roleNames[i!.perfil]} logo={logo} items={destinations} active={active} select={navigate} theme={theme} toggle={toggleTheme} profile={profile}>
-        <main id="conteudo" className="shell-main" tabIndex={-1}>{alert}{!basic&&workspace!=='new-order'&&workspace!=='qr'&&<RoleGuide role={i!.perfil} label={roleNames[i!.perfil]}/>}<ViewRecovery resetKey={workspace}>
+        <main ref={workspaceMain} id="conteudo" className="shell-main" tabIndex={-1}>{alert}{!basic&&workspace!=='new-order'&&workspace!=='qr'&&<RoleGuide role={i!.perfil} label={roleNames[i!.perfil]}/>}<ViewRecovery resetKey={workspace}>
           {superAdmin?<Suspense fallback={<Skeleton/>}><PlatformPage key={workspace} page={workspace} db={db} restaurants={access!.restaurants} reload={reload}/></Suspense>:restaurant&&i&&<>
             {owner&&workspace==='qr'&&<Suspense fallback={<Skeleton label="Carregando QR das mesas…"/>}><QrAdmin key={restaurant.id} db={db} restaurant={restaurant}/></Suspense>}
             {manager&&workspace==='overview'&&<>

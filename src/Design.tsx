@@ -54,6 +54,20 @@ export function AppShell({name,identity,logo,items,active,select,theme,toggle,pr
 }){
   const [compact,setCompact]=useState(()=>localStorage.getItem('foodlive-sidebar')==='compact');
   const [mobile,setMobile]=useState(false);
+  const sidebar=useRef<HTMLElement>(null);
+  const menuButton=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    if(!mobile)return;
+    const desktop=matchMedia('(min-width: 60rem)');
+    const close=()=>setMobile(false);
+    desktop.addEventListener('change',close);
+    const menu=sidebar.current;
+    (menu?.querySelector<HTMLButtonElement>('button[aria-current]')??menu?.querySelector<HTMLButtonElement>('.sidebar-group button'))?.focus();
+    return ()=>{
+      desktop.removeEventListener('change',close);
+      menuButton.current?.focus({preventScroll:true});
+    };
+  },[mobile]);
   const [query,setQuery]=useState('');
   const dialog=useRef<HTMLDialogElement>(null);
   const activeItem=items.find(item=>item.id===active);
@@ -61,7 +75,8 @@ export function AppShell({name,identity,logo,items,active,select,theme,toggle,pr
   const match=items.filter(item=>item.label.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR')));
   function openSearch(){
     if(document.querySelector('dialog:modal'))return;
-    setQuery('');dialog.current?.showModal();
+    setMobile(false);setQuery('');dialog.current?.showModal();
+    dialog.current?.querySelector('input')?.focus();
   }
   useEffect(()=>{
     const keyboard=(event:KeyboardEvent)=>{
@@ -73,22 +88,22 @@ export function AppShell({name,identity,logo,items,active,select,theme,toggle,pr
   },[]);
   function go(id:string){select(id);setMobile(false);dialog.current?.close();}
   return <div className={'product-shell'+(compact?' is-compact':'')+(mobile?' nav-open':'')}>
-    <aside className="product-sidebar" aria-label="Menu do sistema">
-      <div className="shell-identity"><img src={logo||'/icon-192.png'} alt="" width={36} height={36}/><div><strong>{name}</strong><small>{identity}</small></div></div>
+    <aside ref={sidebar} id="modules" className="product-sidebar" aria-label="Menu do sistema">
+      <div className="shell-identity"><img src={logo||'/icon-192.png'} alt="" width={36} height={36}/><div><strong>{name}</strong><small>{identity}</small></div>{mobile&&<button type="button" className="icon-button" aria-label="Fechar menu" onClick={()=>setMobile(false)}><Icon name="close"/></button>}</div>
       <nav aria-label="Módulos do sistema">{groups.map(group=><div className="sidebar-group" key={group}>
         <p>{group}</p>{items.filter(item=>item.group===group).map(item=><button type="button" key={item.id} aria-current={active===item.id?'page':undefined} onClick={()=>go(item.id)} title={item.label}>
           <Icon name={item.icon}/><span>{item.label}</span>
         </button>)}
       </div>)}</nav>
     </aside>
-    {mobile&&<button type="button" className="nav-scrim" aria-label="Fechar menu" onClick={()=>setMobile(false)}/>}
-    <div className="shell-body">
+    {mobile&&<button type="button" className="nav-scrim" aria-hidden="true" tabIndex={-1} onClick={()=>setMobile(false)}/>}
+    <div className="shell-body" inert={mobile}>
       <header className="product-toolbar">
         <button className="icon-button desktop-toggle" type="button" aria-label={compact?'Expandir menu':'Recolher menu'} onClick={()=>{setCompact(!compact);localStorage.setItem('foodlive-sidebar',compact?'expanded':'compact');}}><Icon name="panel"/></button>
-        <button className="icon-button mobile-toggle" type="button" aria-label="Abrir menu" aria-expanded={mobile} onClick={()=>setMobile(!mobile)}><Icon name="panel"/></button>
+        <button ref={menuButton} aria-controls="modules" className="icon-button mobile-toggle" type="button" aria-label="Abrir menu" aria-expanded={mobile} onClick={()=>setMobile(!mobile)}><Icon name="panel"/></button>
         <div className="breadcrumbs"><span>FoodLive</span><Icon name="chevron" size={14}/><strong>{activeItem?.label??name}</strong></div>
         <div className="toolbar-actions">
-          <button className="shell-search" type="button" onClick={openSearch}><Icon name="search" size={16}/><span>Buscar módulo</span><kbd>Ctrl K</kbd></button>
+          <button aria-label="Buscar módulo" className="shell-search" type="button" onClick={openSearch}><Icon name="search" size={16}/><span>Buscar módulo</span><kbd>Ctrl K</kbd></button>
           <ThemeButton theme={theme} toggle={toggle}/>
           {profile}
         </div>

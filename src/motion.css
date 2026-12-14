@@ -69,3 +69,52 @@
   from { opacity: 1; transform: scale(1); }
   to { opacity: 0; transform: scale(var(--dropdown-closing-scale)); }
 }
+
+@keyframes foodlive-enter {
+  from {opacity:0;translate:0 .65rem}
+  to {opacity:1;translate:0 0}
+}
+@keyframes foodlive-photo {
+  from {opacity:.5;scale:1.035}
+  to {opacity:1;scale:1}
+}
+@keyframes foodlive-drawer {
+  from {translate:-100% 0}
+  to {translate:0 0}
+}
+@keyframes foodlive-fade {from {opacity:0} to {opacity:1}}
+@media screen and (prefers-reduced-motion:no-preference) {
+  html:has(.foodlive-presentation) {scroll-behavior:smooth}
+  .presentation-copy,.stage-copy,.login-heading,.command-dialog[open],
+  .order-catalog-heading,.order-column,.waiter-table-group,.qr-restaurant-header {
+    animation:foodlive-enter 270ms cubic-bezier(.2,.75,.23,1) backwards;
+  }
+  .presentation-dish,.login-photo {animation:foodlive-photo 420ms ease-out backwards}
+  .nav-open .product-sidebar {animation:foodlive-drawer 230ms cubic-bezier(.2,.8,.2,1) backwards}
+  .nav-open .nav-scrim,dialog[open]::backdrop {animation:foodlive-fade 170ms ease-out}
+  .kpi,.admin-metrics > div {animation:foodlive-enter 260ms ease-out backwards}
+  :is(.kpi-grid,.admin-metrics) > :nth-child(2) {animation-delay:35ms}
+  :is(.kpi-grid,.admin-metrics) > :nth-child(3) {animation-delay:70ms}
+  :is(.kpi-grid,.admin-metrics) > :nth-child(4) {animation-delay:105ms}
+  .order-catalog[data-layout="cards"] {animation:foodlive-enter 200ms ease-out}
+  .order-catalog[data-layout="list"] {animation:foodlive-fade 200ms ease-out}
+  :is(.order-product,.table-card,.kpi,.admin-records li,.presentation-actions a,.presentation-login,.sidebar-group button,.table-map button,.auth-nav button,.private-login-card form > button) {
+    transition:background-color .17s,color .17s,border-color .17s,box-shadow .2s,translate .2s,scale .15s;
+  }
+  .product-shell {transition:grid-template-columns .24s cubic-bezier(.2,.75,.23,1)}
+  .product-toolbar,.product-sidebar,.shell-main,.standalone-header,body,.private-login-card,.foodlive-presentation {
+    transition:background-color .2s,color .2s;
+  }
+  :is(.table-card,.table-map button,.presentation-actions a,.private-login-card form > button,.auth-nav button):active {scale:.985}
+  @media (hover:hover) and (pointer:fine) {
+    :is(.table-card,.table-map button,.order-product,.presentation-actions a:first-child,.presentation-login,.private-login-card form > button:last-child):hover:not(:disabled) {
+      translate:0 -2px;
+      box-shadow:var(--shadow-raised);
+    }
+    .sidebar-group button:hover {translate:2px 0}
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  html {scroll-behavior:auto}
+  .foodlive-presentation *, .product-shell *, .private-login *, .operation * {animation:none;transition:none}
+}
